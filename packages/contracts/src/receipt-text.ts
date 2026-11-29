@@ -20,6 +20,7 @@ export function receiptText(receipt:CashReceiptV1,id:string,date:Date,register:s
   if (receipt.discountMinor) parts.push('Discount '+money(receipt.discountMinor)+(receipt.offerCode?' ('+receipt.offerCode+')':''));
   if (savings) parts.push('You saved '+money(savings));
   parts.push('Total '+money(total));
+  if (receipt.tender==='card') parts.push('Card '+money(total)+' · Slip / RRN '+receipt.cardReference);
   if (receipt.tender==='credit') parts.push('Charged to Khata '+receipt.customerCode+' '+money(total));
   if (receipt.tender==='upi') parts.push('UPI '+money(total-(receipt.cashPortionMinor ?? 0)));
   if (receipt.cashPortionMinor || !receipt.tender) parts.push('Cash '+money(receipt.cashPortionMinor ?? receipt.tenderedMinor));

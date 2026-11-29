@@ -4,7 +4,7 @@ import { SalesChart } from './SalesChart';
 
 type Ranked = {name:string; sku?:string; amount:string; quantity:number};
 type Report = { currency:string; returns:number; registers:{id:string;name:string;provisional:boolean}[];
-  buckets:{day:string;hour:number;tender:'cash'|'upi'|'credit';count:number;amount:string}[]; products:Ranked[]; categories:Ranked[] };
+  buckets:{day:string;hour:number;tender:'cash'|'upi'|'credit'|'card';count:number;amount:string}[]; products:Ranked[]; categories:Ranked[] };
 export type StockAlert = {sku:string; product:string; threshold:number; onHand:number};
 const dayMs = 86400000;
 const iso = (time:number) => new Date(time).toISOString().slice(0,10);
@@ -34,7 +34,7 @@ export function Overview({ path, token, date, sales, stock, stockError }: {
   const days = valid ? Array.from({length:span+1},(_,i)=>iso(Date.parse(first)+i*dayMs)) : [];
   const totals = new Map<string,number>();
   const hours = Array.from({length:24},()=>0);
-  const mix = {cash:0,upi:0,credit:0};
+  const mix = {cash:0,upi:0,credit:0,card:0};
   let count = 0;
   for (const bucket of data?.buckets ?? []) {
     const amount = Number(bucket.amount)/100;
@@ -51,14 +51,14 @@ export function Overview({ path, token, date, sales, stock, stockError }: {
     <button onClick={()=>refresh(n=>n+1)}>Refresh</button></div>
     {!valid ? <p role="alert">Choose a range of 1 to 366 days.</p> : error ? <p role="alert">{error}</p> :
     !data ? <p role="status">Loading sales…</p> : <>
-      <div className="metric-grid"><button className="sales-metric" onClick={()=>sales(last)}>Gross sales<strong>{format.format(mix.cash+mix.upi+mix.credit)}</strong>
+      <div className="metric-grid"><button className="sales-metric" onClick={()=>sales(last)}>Gross sales<strong>{format.format(mix.cash+mix.upi+mix.credit+mix.card)}</strong>
         <span>{count} sales · View daily close</span></button><div className="metric">Returns recorded<strong>{data.returns}</strong></div>
         <div className="metric">Active registers<strong>{data.registers.length}</strong></div></div>
       <div className="report-grid"><section className="panel"><h3>Daily sales</h3>
         <SalesChart type="line" title="Daily sales" labels={days} values={days.map(day=>totals.get(day) ?? 0)} currency={data.currency}/>
         <details><summary>Daily amounts</summary>{days.map(day=><p key={day}>{day} · {format.format(totals.get(day) ?? 0)}</p>)}</details></section>
-        <section className="panel"><h3>Payment mix</h3>{mix.cash+mix.upi+mix.credit > 0 && <SalesChart type="pie" title="Payment mix" labels={['Cash','UPI','Khata']} values={[mix.cash,mix.upi,mix.credit]} currency={data.currency}/>}
-        <p>Cash {format.format(mix.cash)} · UPI {format.format(mix.upi)} · Khata {format.format(mix.credit)}</p></section>
+        <section className="panel"><h3>Payment mix</h3>{mix.cash+mix.upi+mix.credit+mix.card > 0 && <SalesChart type="pie" title="Payment mix" labels={['Cash','UPI','Khata','Card']} values={[mix.cash,mix.upi,mix.credit,mix.card]} currency={data.currency}/>}
+        <p>Cash {format.format(mix.cash)} · UPI {format.format(mix.upi)} · Khata {format.format(mix.credit)} · Card {format.format(mix.card)}</p></section>
         <section className="panel"><h3>Sales by hour</h3><div className="hour-grid">{hours.map((n,h)=>
           <div key={h} style={{backgroundColor:`rgba(103,168,107,${0.08+0.62*n/Math.max(1,...hours)})`}}>
             <small>{String(h).padStart(2,'0')}:00</small><b>{n}</b></div>)}</div><p>Transactions by branch-local hour</p></section>

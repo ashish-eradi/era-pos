@@ -312,6 +312,20 @@ export async function checkOnboarding(port, connectionString) {
     const ledger=await call(account,owner.token,200);
     assert.equal(Number(ledger.balanceMinor),-100);
     assert.deepEqual(ledger.entries.map(row=>row.kind),['return','payment','sale']);
+    const cardSale={...weighed,operationId:randomUUID(),payload:{...weighed.payload,tender:'card',cardReference:'622501000123'}};
+    assert.equal((await charge({...cardSale,payload:{...cardSale.payload,cardReference:undefined}})).status,'rejected');
+    assert.equal((await charge(cardSale)).status,'committed');
+    assert.equal((await charge(cardSale)).status,'replayed');
+    assert.equal((await charge({...cardSale,operationId:randomUUID()})).code,'operation_conflict');
+    const cardReturn=await call('devices/returns',freshProof,201,{deviceId,id:randomUUID(),action:'create',shiftId:cardSale.payload.shiftId,
+      saleId:cardSale.operationId,reason:'Card return',lines:[{sku:'RICE',quantity:0.125,disposition:'sellable'}]});
+    assert.equal(cardReturn.cardReference,cardSale.payload.cardReference);
+    const cardApproval=branchPath+'/returns/'+cardReturn.id+'/approve';
+    await call(cardApproval,owner.token,400,{});
+    const approved=await call(cardApproval,owner.token,201,{cardAdjustmentReference:'REFUND-001'});
+    assert.equal(approved.status,'complete');
+    assert.equal(approved.cardAdjustmentReference,'REFUND-001');
+    assert.equal((await call(cardApproval,owner.token,201,{})).cardAdjustmentReference,'REFUND-001');
     const discountPolicy={cap:{kind:'percent',value:4},offers:[]};
     await call(policyPath,staff.token,403,discountPolicy);
     await call(policyPath,owner.token,201,discountPolicy);

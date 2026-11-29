@@ -99,14 +99,14 @@ export function DailyClose({ path, token, timezone, canApprove, initialDate }: {
       </figure>
       <label>Receipt register<select value={register} onChange={e=>setRegister(e.target.value)}><option value="">All registers</option>
         {[...totals.keys()].map(id=><option key={id} value={id}>{String(report.registers.find(r=>r.id===id)?.name ?? id)}</option>)}</select></label>
-      <table><thead><tr><th>Receipt</th><th>Gross sale</th></tr></thead><tbody>
+      <table><thead><tr><th>Receipt</th><th>Terminal reference</th><th>Gross sale</th></tr></thead><tbody>
         {report.sales.filter(s=>!register || s.register_id === register).map(s=><tr key={String(s.id)}><td>{String(s.id)}</td>
-        <td>{money((s.receipt as {totalMinor:number}).totalMinor)}</td></tr>)}</tbody></table>
+        <td>{s.receipt.cardReference}</td><td>{money((s.receipt as {totalMinor:number}).totalMinor)}</td></tr>)}</tbody></table>
       <button type="button" onClick={() => download(report)}>Download branch CSV</button>
       {report.currency === 'INR' && <GstReport path={path} token={token} initialMonth={selected.slice(0,7)}/>}
       {report.currency === 'INR' && <details>
         <summary>Tally accounting export</summary>
-        <p>In the destination company, set up Cash, ERA Sales, ERA Output GST, ERA Output Cess, ERA Khata Receivable, ERA Khata Collections, ERA UPI Clearing and ERA Exchange Clearing. GST posts to a single control ledger for reconciliation.</p>
+        <p>In the destination company, set up Cash, ERA Sales, ERA Output GST, ERA Output Cess, ERA Khata Receivable, ERA Khata Collections, ERA Card Clearing, ERA UPI Clearing and ERA Exchange Clearing. GST posts to a single control ledger for reconciliation.</p>
         <p>Import the XML as transactions for this branch date. Check existing voucher numbers before repeating an import. Zero-value receipts are omitted.</p>
         <button type="button" onClick={() => saveFile(tallyExport(report),'application/xml',
           `era-tally-${path.split('/').pop()}-${report.date}.xml`)}>Download Tally XML</button>

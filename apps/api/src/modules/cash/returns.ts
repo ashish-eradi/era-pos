@@ -1,7 +1,7 @@
 import { postKhata } from '../merchant/khata';
 import { randomUUID } from 'node:crypto';
 import { BadRequestException, Body, ConflictException, Controller, Get, Headers, Inject, NotFoundException, Param, Post } from '@nestjs/common';
-import { cashAmount, validQuantity, saleTotals } from '@era/contracts';
+import { validCardReference,cashAmount, validQuantity, saleTotals } from '@era/contracts';
 import type { CashLineV1, CashReceiptV1, ReturnReceipt, ReturnSelection } from '@era/contracts';
 import type { Pool, PoolClient } from 'pg';
 import { branchActor, deviceScope } from '../merchant/branch-access';
@@ -165,7 +165,8 @@ export class ReturnsController {
       const differenceMinor = (replacement ? saleTotals([replacement],0).total : 0) - creditMinor;
       const cashRefundMinor=await cashRefund(client,[merchant,source.register_id,saleId],source.receipt,differenceMinor);
       const receipt: ReturnReceipt = { crossStore,cashRefundMinor,id, saleId, reason, currency: source.receipt.currency, lines, replacement, creditMinor, differenceMinor,
-        tender: source.receipt.tender==='credit' ? 'credit' : differenceMinor < 0 && cashRefundMinor !== -differenceMinor ? source.receipt.tender ?? 'cash' : 'cash', status: 'requested' };
+        ...(source.receipt.tender==='card' && {cardReference:source.receipt.cardReference}),
+        tender: source.receipt.tender==='card' ? 'card' : source.receipt.tender==='credit' ? 'credit' : differenceMinor < 0 && cashRefundMinor !== -differenceMinor ? source.receipt.tender ?? 'cash' : 'cash', status: 'requested' };
       const created = await client.query(`
         INSERT INTO sale_returns (merchant_id,branch_id,id,register_id,shift_id,sale_register_id,sale_id,digest,reason,receipt)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT (merchant_id,id) DO NOTHING
@@ -188,7 +189,7 @@ export class ReturnsController {
   }
 
   @Post('merchants/:merchantId/branches/:branchId/returns/:returnId/approve')
-  async approve(@Param('merchantId') merchant: string, @Param('branchId') branch: string, @Param('returnId') input: string,
+  async approve(@Param('merchantId') merchant: string, @Param('branchId') branch: string, @Param('returnId') input: string,@Body() confirmation:unknown,
     @Headers('authorization') authorization?: string) {
     const id = uuid(input,'return ID');
     const reserved = await transaction(this.database, async (client) => {
@@ -215,6 +216,17 @@ export class ReturnsController {
         if (lines.some((line, index) => line.creditMinor !== row.receipt.lines[index].creditMinor ||
           (line.cessMinor ?? 0) !== (row.receipt.lines[index].cessMinor ?? 0) || line.taxMinor !== row.receipt.lines[index].taxMinor)) throw new ConflictException('Credit changed. Cancel and request a new quote');
         await client.query('UPDATE sale_returns SET approved_by = $3 WHERE merchant_id = $1 AND id = $2', [merchant,id,actor]);
+        if (row.receipt.tender==='card') {
+          if (row.receipt.differenceMinor!==0) {
+            const reference=record(confirmation).cardAdjustmentReference;
+            if (!validCardReference(reference)) throw new BadRequestException('Enter the approved terminal adjustment reference');
+            if ((await client.query(`SELECT 1 FROM sale_returns WHERE merchant_id=$1 AND sale_register_id=$2 AND sale_id=$3
+              AND receipt->>'cardAdjustmentReference'=$4 AND status='complete'`,[...key,reference])).rowCount)
+              throw new ConflictException('Terminal adjustment reference already recorded against this sale');
+            await client.query("UPDATE sale_returns SET receipt=receipt || jsonb_build_object('cardAdjustmentReference',$3::text) WHERE merchant_id=$1 AND id=$2",[merchant,id,reference]);
+          }
+          return {receipt:await finalize(client,merchant,branch,row,'complete')};
+        }
         if (row.receipt.tender==='credit') {
           const account=[merchant,row.receipt.crossStore?.saleBranchId ?? branch,sale.rows[0].receipt.customerCode!];
           if (row.receipt.differenceMinor && !await postKhata(client,account,'return',id,row.receipt.differenceMinor))

@@ -8,6 +8,7 @@ export type TallyReport = {
   khataPayments?:Array<{id:string;reference:string;amount_minor:string}>;
 };
 
+const clearingLedger = {credit:'ERA Khata Receivable',card:'ERA Card Clearing',upi:'ERA UPI Clearing',cash:'Cash'};
 type Posting = [ledger: string, minor: number];
 function xml(value: string) {
   return value.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
@@ -33,8 +34,8 @@ ${entries.join('\n')}</VOUCHER></TALLYMESSAGE>`);
   for (const {id,register_id,receipt} of report.sales) {
     const {total,tax,cess} = saleTotals(receipt.lines,receipt.discountMinor);
     const cash = receipt.tender ? receipt.cashPortionMinor ?? 0 : receipt.totalMinor;
-    voucher('Sales',`ERA-S-${register_id}-${id}`,receipt.invoiceNumber ?? id,[
-      ['Cash',-cash],[receipt.tender==='credit'?'ERA Khata Receivable':'ERA UPI Clearing',cash-receipt.totalMinor],['ERA Sales',total-tax],['ERA Output GST',tax-cess],['ERA Output Cess',cess],
+    voucher('Sales',`ERA-S-${register_id}-${id}`,receipt.cardReference ?? receipt.invoiceNumber ?? id,[
+      ['Cash',-cash],[clearingLedger[receipt.tender ?? 'cash'],cash-receipt.totalMinor],['ERA Sales',total-tax],['ERA Output GST',tax-cess],['ERA Output Cess',cess],
     ]);
   }
   for (const {id,register_id,receipt} of report.returns) {
@@ -45,12 +46,12 @@ ${entries.join('\n')}</VOUCHER></TALLYMESSAGE>`);
     const applied = Math.min(credit,replacement.total);
     const refund = Math.max(0,-receipt.differenceMinor);
     const cash = receipt.tender === 'cash' ? refund : receipt.cashRefundMinor ?? 0;
-    voucher('Credit Note',`ERA-R-${register_id}-${id}`,receipt.saleId,[
-      ['Cash',cash],[receipt.tender==='credit'?'ERA Khata Receivable':'ERA UPI Clearing',refund-cash],['ERA Exchange Clearing',applied],
+    voucher('Credit Note',`ERA-R-${register_id}-${id}`,receipt.cardAdjustmentReference ?? receipt.saleId,[
+      ['Cash',cash],[clearingLedger[receipt.tender ?? 'cash'],refund-cash],['ERA Exchange Clearing',applied],
       ['ERA Sales',tax-credit],['ERA Output GST',cess-tax],['ERA Output Cess',-cess],
     ]);
-    if (receipt.replacement) voucher('Sales',`ERA-X-${register_id}-${id}`,receipt.saleId,[
-      ['ERA Exchange Clearing',-applied],[receipt.tender==='credit'?'ERA Khata Receivable':'Cash',-Math.max(0,receipt.differenceMinor)],
+    if (receipt.replacement) voucher('Sales',`ERA-X-${register_id}-${id}`,receipt.cardAdjustmentReference ?? receipt.saleId,[
+      ['ERA Exchange Clearing',-applied],[receipt.tender==='upi'?'Cash':clearingLedger[receipt.tender],-Math.max(0,receipt.differenceMinor)],
       ['ERA Sales',replacement.total-replacement.tax],['ERA Output GST',replacement.tax-replacement.cess],['ERA Output Cess',replacement.cess],
     ]);
   }

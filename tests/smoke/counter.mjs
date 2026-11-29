@@ -11,6 +11,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import electron from 'electron';
 
 const profile = mkdtempSync(join(tmpdir(), 'era-pos-counter-'));
+const cardMode=process.argv.includes('--card');
 const code = randomBytes(32).toString('base64url');
 let activationCount = 0;
 let downloadCount = 0;
@@ -75,6 +76,10 @@ const server = createServer(async (request, response) => {
       response.end(JSON.stringify({ version: 1, operationId: upiOperation, status: 'committed', committedAt: input.operation.occurredAt }));
       return;
     }
+    if (cardMode) {
+      assert.equal(input.operation.payload.tender,'card');
+      assert.equal(input.operation.payload.cardReference,'SLIP-59');
+    }
     if (online && committed) {
       assert.deepEqual(input.operation, committed);
       retries++;
@@ -92,7 +97,7 @@ const server = createServer(async (request, response) => {
     assert.equal(request.headers.authorization,`Bearer ${proof}`);
     const recovered = {
       ...committed, registerId: 'old-counter', operationId: recoveredId,
-      payload: { ...committed.payload, discountMinor: 200, totalMinor: 12700 },
+      payload: { ...committed.payload, discountMinor: 200, totalMinor: 14700, ...(cardMode && {tenderedMinor:14700}) },
     };
     response.writeHead(201, { 'content-type': 'application/json' });
     response.end(JSON.stringify({ receipts: [committed,recovered] }));
@@ -236,7 +241,8 @@ async function launch(activate = false,resumePayment=false) {
                 window.checkoutStep = 1.85;
               }
               if (next === 1.85 && button('Sell')) {
-                document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'F1',bubbles:true}));
+                if (${cardMode}) button('Sell').click();
+                else document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'F1',bubbles:true}));
                 window.checkoutStep = 1.9;
               }
               if (next === 1.9 && button('Sell')?.getAttribute('aria-current') === 'page') {
@@ -244,9 +250,12 @@ async function launch(activate = false,resumePayment=false) {
                 if (resume) { resume.click(); window.checkoutStep = 2; }
               }
               if (next === 2 && complete && window.displayChecked) {
-                complete.form.elements.tendered.value = '150';
-                window.checkoutStep = 3;
-                complete.click();
+                if (${cardMode}) {window.checkoutStep=2.5;button('Card').click();}
+                else {complete.form.elements.tendered.value='150';window.checkoutStep=3;complete.click();}
+              }
+              if (next===2.5 && checkout.querySelector('input[name=cardReference]')) {
+                const field=checkout.querySelector('input[name=cardReference]');
+                field.value='slip-59';window.checkoutStep=3;field.form.requestSubmit();
               }
               return checkout.textContent.includes('1 pending') && checkout.textContent.includes('1 on hand') && Boolean(button('Print receipt'));
             }
@@ -292,7 +301,7 @@ async function launch(activate = false,resumePayment=false) {
             } else if (next === 7 && button('Submit blind count')) {
               const submit = button('Submit blind count');
               if (checkout.textContent.includes('Expected')) throw new Error('Expected cash visible before blind count');
-              submit.form.elements.amount.value = '179';
+              submit.form.elements.amount.value = '${cardMode ? '30' : '179'}';
               window.checkoutStep = 8;
               submit.click();
             }
@@ -359,7 +368,7 @@ async function main() {
     assert.equal(committed.payload.lines[0].quantity, 1);
     assert.equal(reopened.prepare('SELECT count(*) AS count FROM cash_outbox').get().count, 0);
     assert.deepEqual({ ...reopened.prepare('SELECT counted_minor, expected_minor FROM cash_shifts').get() },
-      { counted_minor: 17900, expected_minor: 17900 });
+      { counted_minor: cardMode?3000:17900, expected_minor: cardMode?3000:17900 });
     const { backupCounter } = await import('../../apps/counter/dist/main/recovery.js');
     maintenanceReady(reopened);
     const backupPath = join(profile,'rehearsal.sqlite');
@@ -370,7 +379,7 @@ async function main() {
       assert.equal(backup.prepare('SELECT count(*) AS count FROM cash_receipts').get().count,2);
     } finally { backup.close(); }
     reopened.close();
-    console.log('Offline cash replay, paid UPI receipt, closed shift sync, receipt recovery and backup passed');
+    console.log('Offline '+(cardMode?'card':'cash')+' replay, paid UPI receipt, closed shift sync, receipt recovery and backup passed');
   } finally {
     server.close();
     rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 250 });

@@ -14,7 +14,7 @@ export function Checkout({ page, navigate, catalog, reloadCatalog }: { page: str
   const [state, setState] = useState<CashState>();
   const clearDialog = useRef<HTMLDialogElement>(null);
   const [customerQuery,searchCustomer] = useState('');
-  const [method,setMethod] = useState<'cash'|'upi'|'split'|'credit'>('cash');
+  const [method,setMethod] = useState<'cash'|'upi'|'split'|'credit'|'card'>('cash');
   const [selectedCustomer,setCustomer] = useState('');
   const customerCode = state?.upi ? state.upi.customerCode : selectedCustomer || undefined;
   const [buyerDetails,setBuyerDetails]=useState(blankBuyer);
@@ -212,11 +212,11 @@ export function Checkout({ page, navigate, catalog, reloadCatalog }: { page: str
     });
   }
 
-  async function complete(tenderedMinor: number, discountMinor: number, approval?: string, tender?: 'upi'|'credit') {
+  async function complete(tenderedMinor: number, discountMinor: number, approval?: string, tender?: 'upi'|'credit'|'card', cardReference?:string) {
       if (!state?.shift || !catalog) return;
       let id:string;
       try { id = state.pendingCredit ? await window.counter.resolveCredit(state.pendingCredit) : await window.counter.cashSale({
-        operationId, shiftId: state.shift.id, catalogVersion: catalog.version, lines:checkoutLines, discountMinor, offerCode,tenderedMinor, approval, tender, fallback,placeOfSupply,buyer,customerCode,
+        operationId, shiftId: state.shift.id, catalogVersion: catalog.version, lines:checkoutLines, discountMinor, offerCode,tenderedMinor, approval, tender,cardReference, fallback,placeOfSupply,buyer,customerCode,
       }); } catch (failure) {setState(await window.counter.cashState());throw failure;}
       setMethod('cash');
       setTender(''); setReduction('');
@@ -231,7 +231,7 @@ export function Checkout({ page, navigate, catalog, reloadCatalog }: { page: str
       await reloadCatalog();
       const saved = next.receipts.find((item) => item.operationId === id);
       const change = saved ? saved.payload.tenderedMinor - saleTotals(saved.payload.lines,saved.payload.discountMinor).total : 0;
-      setNotice(tender==='credit' ? 'Sale charged to customer Khata.' : tender ? (saved?.payload.cashPortionMinor ? 'Split sale saved.' : 'UPI sale saved.') : `Sale saved. Change ${money(change)}.`);
+      setNotice(tender==='card' ? 'Card sale recorded.' : tender==='credit' ? 'Sale charged to customer Khata.' : tender ? (saved?.payload.cashPortionMinor ? 'Split sale saved.' : 'UPI sale saved.') : `Sale saved. Change ${money(change)}.`);
       void window.counter.syncCash().then(setState).catch(() => undefined);
   }
 
@@ -239,6 +239,7 @@ export function Checkout({ page, navigate, catalog, reloadCatalog }: { page: str
     event.preventDefault();
     if (method==='credit' && !needsApproval) {if (customerCode && !invalidOffer) void run(()=>complete(0,discountMinor,undefined,'credit')); return;}
     const data = new FormData(event.currentTarget);
+    if (method==='card' && !payment) {void run(()=>complete(totals.total,discountMinor,String(data.get('approval') ?? '').trim(),'card',String(data.get('cardReference') ?? '').trim().toUpperCase()));return;}
     void run(() => complete(Math.round(Number(data.get('tendered')) * 100), discountMinor, String(data.get('approval') ?? '').trim()));
   }
 
@@ -362,8 +363,9 @@ export function Checkout({ page, navigate, catalog, reloadCatalog }: { page: str
             {invalidOffer && <p role="alert">Coupon is expired or does not apply to this cart.</p>}
             {!offerCode && <label>Discount ({currency})<input name="discount" value={reduction} onChange={e=>setReduction(e.target.value)} type="number" min=".01" step=".01" required /></label>}
             {!offerCode && <small>Cashier limit {money(quote.limit)}</small>}</>}</>}
-            {catalog?.currency === 'INR' && !payment && <div className="payment-methods" aria-label="Payment method">{(['cash','upi','split','credit'] as const).map(value=><button type="button" key={value} disabled={needsApproval && value!=='cash'} aria-pressed={method===value} onClick={()=>{setMethod(value);setCashPart('');}}>{{cash:'Cash',upi:'UPI',split:'Split',credit:'Khata'}[value]}</button>)}</div>}
+            {catalog?.currency === 'INR' && !payment && <div className="payment-methods" aria-label="Payment method">{(['cash','upi','split','credit','card'] as const).map(value=><button type="button" key={value} disabled={needsApproval && value!=='cash' && value!=='card'} aria-pressed={method===value} onClick={()=>{setMethod(value);setCashPart('');}}>{{cash:'Cash',upi:'UPI',split:'Split',credit:'Khata',card:'Card'}[value]}</button>)}</div>}
             {catalog?.currency === 'INR' && !payment && !needsApproval && (method==='upi' || method==='split') && <>{method==='split' && <label>Cash portion for split payment ({currency})<input name="cashPart" type="number" step=".01" min="0" placeholder="0" value={cashPart} onChange={e=>setCashPart(e.target.value)}/></label>}<button disabled={invalidOffer || method==='split' && !(Number(cashPart)>0 && Math.round(Number(cashPart)*100)<totals.total)} type="button" onClick={() => checkUpi(true)}>{Number(cashPart)>0?'Start split payment':'Start UPI payment'}</button></>}
+            {method==='card' && !payment && <><label>Approved terminal slip or RRN<input key={operationId} name="cardReference" required maxLength={32} autoComplete="off"/></label><button disabled={busy || invalidOffer || totals.total<=0}>Record card payment {money(totals.total)}</button></>}
             {method==='credit' && !payment && !needsApproval && <><button type="button" disabled={busy || !customerCode || invalidOffer || totals.total<=0} onClick={()=>void run(()=>complete(0,discountMinor,undefined,'credit'))}>Charge {money(totals.total)} to Khata</button>{!customerCode && <p>Select a customer for credit checkout.</p>}</>}
             {payment && <>
               <p>UPI {payment.status} · {money(payment.amountMinor)}{payment.cashPortionMinor ? ` · Cash to collect ${money(payment.cashPortionMinor)}` : ''}</p>
@@ -376,8 +378,7 @@ export function Checkout({ page, navigate, catalog, reloadCatalog }: { page: str
               {payment.status === 'paid' ? <button type="button" onClick={() => void run(() => complete(payment.amountMinor+(payment.cashPortionMinor ?? 0), 0, undefined, 'upi'))}>{payment.cashPortionMinor ? 'Confirm cash collected and record split sale':'Record UPI sale'}</button> :
                 <label><input type="checkbox" checked={fallback} onChange={(event) => setFallback(event.target.checked)} /> Accept cash instead. A delayed UPI payment may require a refund.</label>}
             </>}
-            {((!payment && (needsApproval || method==='cash' || catalog?.currency!=='INR')) || (payment && fallback && payment.status !== 'paid')) && <>
-            {needsApproval && <>
+            {needsApproval && (!payment || fallback) && <>
               <p>Give the owner this sale ID to authorize the discount. <code>{operationId}</code></p>
               <button type="button" onClick={() => void run(async () => {
                 await navigator.clipboard.writeText(operationId);
@@ -385,6 +386,7 @@ export function Checkout({ page, navigate, catalog, reloadCatalog }: { page: str
               })}>Copy sale ID</button>
               <label>Owner approval code<input name="approval" required autoComplete="off" /></label>
             </>}
+            {((!payment && ((needsApproval && method!=='card') || method==='cash' || catalog?.currency!=='INR')) || (payment && fallback && payment.status !== 'paid')) && <>
             <label>Cash tendered ({currency})<input name="tendered" value={tender} onChange={e => setTender(e.target.value)} type="number" min="0" step=".01" required /></label>
             {tender && <p>Change {money(Math.max(0,Math.round(Number(tender)*100)-totals.total))}</p>}
             <button disabled={invalidOffer}>Complete cash sale <kbd>F9</kbd></button>
