@@ -24,7 +24,7 @@ export class DigitalReceipts {
     const mobileFrom=channel==='whatsapp' ? process.env.ERA_WHATSAPP_FROM : process.env.ERA_SMS_FROM;
     const job=await transaction(this.db,async client=>{
       const [merchant,branch,register]=await deviceScope(client,device,auth);
-      const sale=await client.query<{receipt:CashReceiptV1;occurred_at:Date}>('SELECT receipt,occurred_at FROM cash_sales WHERE merchant_id=$1 AND branch_id=$2 AND register_id=$3 AND operation_id=$4',[merchant,branch,register,id]);
+      const sale=await client.query<{receipt:CashReceiptV1;occurred_at:Date;e_invoice?:import('@era/contracts').InvoiceRegistration}>('SELECT receipt,occurred_at,e_invoice FROM cash_sales WHERE merchant_id=$1 AND branch_id=$2 AND register_id=$3 AND operation_id=$4',[merchant,branch,register,id]);
       if (!sale.rowCount) throw new NotFoundException('Sync the saved sale before sending its receipt');
       const key=[merchant,register,id,channel,digest(recipient)];
       const deliveryId=digest(JSON.stringify(key));
@@ -37,7 +37,7 @@ export class DigitalReceipts {
           Date.now()-existing.created_at.getTime()>=86400000)) throw new ConflictException('Delivery is pending confirmation. Check the provider before resending.');
       if (channel==='email' ? !from || !process.env.ERA_RESEND_KEY : !smsAccount || !process.env.ERA_TWILIO_TOKEN || !mobileFrom)
         throw new ServiceUnavailableException('Receipt delivery provider is not configured');
-      const body=receiptText(sale.rows[0].receipt,id,sale.rows[0].occurred_at,register);
+      const body=receiptText(sale.rows[0].receipt,id,sale.rows[0].occurred_at,register,sale.rows[0].e_invoice);
       if (channel==='sms' && body.length>1600) throw new BadRequestException('This receipt exceeds the SMS limit. Select email.');
       await client.query(`INSERT INTO receipt_deliveries(merchant_id,register_id,operation_id,channel,recipient_hash,status)
         VALUES ($1,$2,$3,$4,$5,'sending') ON CONFLICT(merchant_id,register_id,operation_id,channel,recipient_hash)

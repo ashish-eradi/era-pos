@@ -15,7 +15,9 @@ export { receiptText } from './receipt-text';
 export { returnTenderLabel } from './returns';
 export type CurrencyV1 = 'INR' | 'USD';
 
+export type { InvoiceRegistration, RegistrationDetails } from './e-invoice';
 export type CatalogSnapshotV1 = {
+  eInvoiceEnabled?:boolean;
   discountPolicy?: import('./discounts').PublishedPolicy | null;
   customers?: Array<{ code: string; name: string; phone?: string }>;
   invoiceSeries?: string;

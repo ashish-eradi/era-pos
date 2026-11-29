@@ -24,7 +24,7 @@ export type CashState = {
   parked: Array<{ id: string; parkedAt: string; items: number; customerCode?: string }>;
   queue: Array<{ id: string; status: string; attempts: number; attemptedAt: string | null; error: string }>;
   shift?: { id: string; openedAt: string };
-  receipts: Array<SyncRequestV1<CashReceiptV1> & { status: string }>;
+  receipts: Array<SyncRequestV1<CashReceiptV1> & { status: string; registration?:import('@era/contracts').InvoiceRegistration }>;
   pending: number;
   rejected: number;
   upi?: UpiCheckout;
@@ -68,6 +68,7 @@ export interface CounterBridge {
   syncCash(id?: string): Promise<CashState>;
   clearRejected(id: string): Promise<CashState>;
   printReceipt(id: string, firstPrint?:boolean): Promise<void>;
+  registerInvoice(id:string,details:import('@era/contracts').RegistrationDetails):Promise<CashState>;
   returns(): Promise<Array<{ draft: ReturnRequest; receipt: ReturnReceipt | null }>>;
   changeReturn(id: string, action: 'create' | 'get' | 'cancel', draft?: ReturnRequest): ReturnType<CounterBridge['returns']>;
   printReturn(id: string): Promise<void>;

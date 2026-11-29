@@ -21,7 +21,7 @@ export class RecoveryController {
       const { rows } = await client.query<SyncRequestV1<CashReceiptV1>>(`
         SELECT 1 AS version,merchant_id AS "merchantId",branch_id AS "branchId",
           register_id AS "registerId",operation_id AS "operationId",occurred_at AS "occurredAt",
-          receipt || '{"kind":"cash_sale"}'::jsonb AS payload
+          e_invoice AS registration,receipt || '{"kind":"cash_sale"}'::jsonb AS payload
         FROM cash_sales WHERE merchant_id = $1 AND branch_id = $2
           AND ($3::text IS NULL OR (register_id,operation_id) > ($3,$4::uuid))
         ORDER BY register_id,operation_id LIMIT 100

@@ -2,7 +2,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import { saleTotals, gstComponents, gstStates } from '@era/contracts';
 import type { CashReceiptV1, SyncRequestV1 } from '@era/contracts';
 
-export function SaleReceipt({ sale }: { sale: SyncRequestV1<CashReceiptV1> }) {
+export function SaleReceipt({ sale }: { sale: SyncRequestV1<CashReceiptV1> & {registration?:import('@era/contracts').InvoiceRegistration} }) {
   const receipt = sale.payload;
   const format = new Intl.NumberFormat(undefined, { style:'currency', currency:receipt.currency });
   const money = (value: number) => format.format(value / 100);
@@ -28,7 +28,13 @@ export function SaleReceipt({ sale }: { sale: SyncRequestV1<CashReceiptV1> }) {
       {receipt.invoiceNumber && Object.entries(summary).map(([key,amount])=><div key={key} className="tax-row"><dt>{key}</dt><dd>{money(amount)}</dd></div>)}
       {savings>0 && <><dt>You saved</dt><dd>{money(savings)}</dd></>}<dt>Total</dt><dd><strong>{money(total)}</strong></dd>{receipt.cashPortionMinor && <><dt>Cash paid</dt><dd>{money(receipt.cashPortionMinor)}</dd></>}<dt>{receipt.tender === 'upi' ? 'UPI paid' : 'Cash tendered'}</dt><dd>{money(receipt.tenderedMinor-(receipt.cashPortionMinor ?? 0))}</dd>
       {receipt.tender !== 'upi' && <><dt>Change</dt><dd>{money(receipt.tenderedMinor-total)}</dd></>}</dl>
-    <footer><QRCodeSVG value={sale.operationId} size={112} marginSize={4} title="Receipt ID for returns"/>
+    <footer>{sale.registration && <section>
+      <strong>Registered e-invoice</strong><small>IRN {sale.registration.irn}</small>
+      <small>Acknowledgement {sale.registration.acknowledgement} · {sale.registration.acknowledgedAt}</small>
+      <QRCodeSVG value={sale.registration.signedQr} size={224} level="L" marginSize={4} title="IRP signed invoice QR"/>
+      {sale.registration.ewayNumber && <small>E-way bill {sale.registration.ewayNumber}{sale.registration.ewayValidTill && ' · Valid until '+sale.registration.ewayValidTill}</small>}
+      {sale.registration.ewayOutstanding && <small>E-way bill outstanding. Check ClearTax before dispatch.</small>}
+    </section>}<QRCodeSVG value={sale.operationId} size={112} marginSize={4} title="Receipt ID for returns"/>
       {receipt.invoiceNumber && <p>Reverse charge: No</p>}
       <small>{sale.operationId}</small><small>Register {sale.registerId}</small><p>{brand?.footer || 'Thank you'}</p>{brand?.returnPolicy && <p>{brand.returnPolicy}</p>}</footer>
   </article>;

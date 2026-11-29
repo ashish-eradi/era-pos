@@ -191,7 +191,8 @@ export async function checkPayments(port, connectionString, provider) {
     assert.equal((await call('devices/upi', 201, { deviceId, operationId: second })).status, 'paid');
     await call(`merchants/${merchant}/discount-policy`,201,{cap:{kind:'flat',value:100},offers:[{code:'NOTE5',sku:'NOTE',kind:'flat',value:500}]},token);
     const policy=(await call('devices/catalog',201,{deviceId})).discountPolicy;
-    const digital = { ...sale, occurredAt:new Date().toISOString(),operationId: second, payload: { ...sale.payload, tender:'upi', cashPortionMinor:2000,
+    const policyTime=(await db.query('SELECT clock_timestamp() AS at')).rows[0].at.toISOString();
+    const digital = { ...sale, occurredAt:policyTime,operationId: second, payload: { ...sale.payload, tender:'upi', cashPortionMinor:2000,
       policyId:policy.id,offerCode:'NOTE5',discountMinor:500,tenderedMinor:12000,lines:[{...sale.payload.lines[0],unitMinor:12500,offerMinor:500}] } };
     assert.equal((await call('devices/cash-sales', 201, { deviceId, operation: digital })).status, 'committed');
     assert.equal((await call('devices/cash-sales', 201, { deviceId, operation: digital })).status, 'replayed');

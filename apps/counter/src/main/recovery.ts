@@ -5,7 +5,7 @@ import { apiUrl, catalogCredential, pairing } from './pairing';
 import { cachedCatalog } from './catalog';
 import type { RecoveredReceipt } from '../bridge';
 
-type Envelope = SyncRequestV1<CashReceiptV1>;
+type Envelope = SyncRequestV1<CashReceiptV1> & {registration?:import('@era/contracts').InvoiceRegistration};
 
 export function backupCounter(database: DatabaseSync, path: string) {
   database.prepare('VACUUM INTO ?').run(path);
@@ -55,8 +55,8 @@ export async function recoverReceipts(database: DatabaseSync) {
   const currency = cachedCatalog(database)?.currency;
   let cursor: { registerId: string; operationId: string } | undefined;
   const save = database.prepare(`
-    INSERT OR IGNORE INTO recovered_receipts (merchant_id,branch_id,register_id,id,occurred_at,envelope)
-    VALUES (?,?,?,?,?,?)
+    INSERT INTO recovered_receipts (merchant_id,branch_id,register_id,id,occurred_at,envelope)
+    VALUES (?,?,?,?,?,?) ON CONFLICT DO UPDATE SET envelope=excluded.envelope
   `);
   for (;;) {
     const response = await fetch(apiUrl('/v1/devices/recovery-receipts'), {
@@ -78,7 +78,12 @@ export async function recoverReceipts(database: DatabaseSync) {
     }
     database.exec('BEGIN IMMEDIATE');
     try {
-      for (const sale of receipts) save.run(sale.merchantId,sale.branchId,sale.registerId,sale.operationId,sale.occurredAt,JSON.stringify(sale));
+      for (const sale of receipts) {
+        save.run(sale.merchantId,sale.branchId,sale.registerId,sale.operationId,sale.occurredAt,JSON.stringify(sale));
+        if (sale.registration && sale.registerId===device.registerId) database.prepare(
+          'UPDATE cash_receipts SET registration=? WHERE register_id=? AND id=?'
+        ).run(JSON.stringify(sale.registration),sale.registerId,sale.operationId);
+      }
       database.exec('COMMIT');
     } catch (error) {
       database.exec('ROLLBACK');

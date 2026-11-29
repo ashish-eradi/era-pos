@@ -1,4 +1,5 @@
 import { validModifiers } from '@era/contracts';
+import { invoiceEnabled } from '../cash/e-invoice';
 import { deviceInput, parseInput } from '../onboarding/device-input';
 import { randomUUID } from 'node:crypto';
 import {
@@ -199,6 +200,6 @@ export class CatalogController {
       WHERE r.device_id = $1 AND r.pairing_digest = $2 AND r.status = 'active'
     `, [deviceId, bearer(authorization)]);
     if (!rows[0]) throw new UnauthorizedException();
-    return rows[0];
+    return {...rows[0],eInvoiceEnabled:invoiceEnabled(rows[0].merchantId,rows[0].receiptGstin)};
   }
 }

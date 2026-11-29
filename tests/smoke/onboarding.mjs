@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import pg from 'pg';
+import { checkEInvoice } from './e-invoice.mjs';
 
 const digest = (value) => createHash('sha256').update(value).digest('hex');
 
@@ -254,7 +255,8 @@ export async function checkOnboarding(port, connectionString) {
     assert.deepEqual((await call('devices/catalog',otherProof,201,{deviceId:otherDevice})).customers,[]);
     await call(merchant+'/branches/'+second.id+'/customers/MEMBER-01/purchases',owner.token,404);
     const invoice = {...operation,operationId:randomUUID(),payload:{...operation.payload,discountMinor:0,approval:undefined,
-      customerCode:'MEMBER-01',invoiceNumber:taxedCatalog.invoiceSeries+'-1',receiptGstin:receiptSettings.gstin,placeOfSupply:'29',
+      customerCode:'MEMBER-01',merchantName:'Demo store',receiptAddress:'Example address',buyer:{name:'Buyer',address:'Market road',gstin:'29ABCDE1234F1Z5'},
+      invoiceNumber:taxedCatalog.invoiceSeries+'-1',receiptGstin:receiptSettings.gstin,placeOfSupply:'29',
       tenderedMinor:17880,lines:operation.payload.lines.map(line=>({...line,unitMinor:14900,mrpMinor:19900,modifiers,gst:{hsn:'4820',inclusive:false,rate:18,cessRate:2}}))}};
     assert.equal((await call('devices/cash-sales',freshProof,201,{deviceId,operation:invoice})).status,'committed');
     assert.equal((await call('devices/cash-sales',freshProof,201,{deviceId,operation:invoice})).status,'replayed');
@@ -263,6 +265,11 @@ export async function checkOnboarding(port, connectionString) {
     assert.deepEqual(purchases.map(p=>[p.id,p.totalMinor,p.lines[0].sku]),[[invoice.operationId,17880,'NOTE-A5']]);
     const syncedInvoice=(await call(`${merchant}/cash-sales`,owner.token,200)).find(row=>row.id===invoice.operationId);
     assert.equal(syncedInvoice.receipt.totalMinor,17880);
+    await call('devices/register-invoice',otherProof,401,{deviceId,id:invoice.operationId});
+    await call('devices/register-invoice',freshProof,409,{deviceId,id:invoice.operationId});
+    await checkEInvoice(connectionString,merchantId,receiptSettings.gstin,deviceId,freshProof,invoice.operationId);
+    const recovered=await call('devices/recovery-receipts',freshProof,201,{deviceId});
+    assert.equal(recovered.receipts.find(row=>row.operationId===invoice.operationId).registration.ewayNumber,'123456789012');
     assert.equal(syncedInvoice.receipt.lines[0].mrpMinor,19900);
     await call(`${importPath}/items`,owner.token,201,{...notebook,modifiers:[]});
     const quoted=await call('devices/returns',freshProof,201,{deviceId,id:randomUUID(),action:'create',shiftId:invoice.payload.shiftId,
@@ -288,14 +295,15 @@ export async function checkOnboarding(port, connectionString) {
     await call(policyPath,staff.token,403,discountPolicy);
     await call(policyPath,owner.token,201,discountPolicy);
     const published=(await call('devices/catalog',freshProof,201,{deviceId})).discountPolicy;
-    const capped={...weighed,occurredAt:new Date().toISOString(),operationId:randomUUID(),payload:{...weighed.payload,policyId:published.id,discountMinor:5,tenderedMinor:120}};
+    const policyTime=async ()=>(await db.query('SELECT clock_timestamp() AS at')).rows[0].at.toISOString();
+    const capped={...weighed,occurredAt:await policyTime(),operationId:randomUUID(),payload:{...weighed.payload,policyId:published.id,discountMinor:5,tenderedMinor:120}};
     const syncDiscount=operation=>call('devices/cash-sales',freshProof,201,{deviceId,operation});
     assert.equal((await syncDiscount({...capped,payload:{...capped.payload,discountMinor:6}})).status,'rejected');
     assert.equal((await syncDiscount(capped)).status,'committed');
     await call(policyPath,owner.token,201,{cap:{kind:'flat',value:0},offers:[]});
     await call('devices/catalog',freshProof,201,{deviceId});
     assert.equal((await syncDiscount(capped)).status,'replayed');
-    assert.equal((await syncDiscount({...capped,operationId:randomUUID(),occurredAt:new Date().toISOString()})).status,'rejected');
+    assert.equal((await syncDiscount({...capped,operationId:randomUUID(),occurredAt:await policyTime()})).status,'rejected');
     console.log('Discount authorization, cash sync replay, single stock decrement and owner isolation passed');
     const heartbeat = { deviceId, appVersion: '0.0.0', pending: 2, rejected: 1, oldestPendingAt: operation.occurredAt };
     await call('devices/heartbeat', otherProof, 401, heartbeat);
