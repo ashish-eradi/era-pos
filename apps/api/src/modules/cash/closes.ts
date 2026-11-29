@@ -53,7 +53,7 @@ export class ClosesController {
         return { id, replayed: true };
       }
       const { rows } = await client.query<{ receipts: number; sales: string; adjustments: string; pending: boolean }>(`
-        SELECT count(*)::int AS receipts,COALESCE(sum(CASE WHEN receipt->>'tender'='credit' THEN 0 WHEN receipt->>'tender'='upi' THEN coalesce((receipt->>'cashPortionMinor')::bigint,0)
+        SELECT count(*)::int AS receipts,COALESCE(sum(CASE WHEN receipt->>'tender' IN ('credit','card') THEN 0 WHEN receipt->>'tender'='upi' THEN coalesce((receipt->>'cashPortionMinor')::bigint,0)
           ELSE (receipt->>'totalMinor')::bigint END),0) AS sales,
           (SELECT COALESCE(sum(CASE WHEN receipt->>'tender'='cash' THEN (receipt->>'differenceMinor')::bigint ELSE -coalesce((receipt->>'cashRefundMinor')::bigint,0) END),0) FROM sale_returns
            WHERE merchant_id = $1 AND register_id = $2 AND shift_id = $3

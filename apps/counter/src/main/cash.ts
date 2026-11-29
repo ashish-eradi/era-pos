@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { pricedLines,discountQuote,validQuantity,cashAmount, catalogLine, saleTotals, isCashReceiptV1 } from '@era/contracts';
+import { pricedLines,discountQuote,validQuantity,validCardReference,cashAmount, catalogLine, saleTotals, isCashReceiptV1 } from '@era/contracts';
 import type { CashReceiptV1, SyncAcknowledgementV1, SyncRequestV1 } from '@era/contracts';
 import type { CashInput, CashState } from '../bridge';
 import { cachedCatalog, checkCustomer } from './catalog';
@@ -125,7 +125,7 @@ export function closeShift(database: DatabaseSync, amount: number,cashierId?:str
     const current = openShift(database, register(database).registerId);
     if (!current) throw new Error('Open a shift first');
     const sales = database.prepare(`
-      SELECT COALESCE(sum(CASE WHEN json_extract(envelope,'$.payload.tender')='credit' THEN 0 WHEN json_extract(envelope,'$.payload.tender')='upi'
+      SELECT COALESCE(sum(CASE WHEN json_extract(envelope,'$.payload.tender') IN ('credit','card') THEN 0 WHEN json_extract(envelope,'$.payload.tender')='upi'
         THEN coalesce(json_extract(envelope,'$.payload.cashPortionMinor'),0) ELSE total_minor END),0) AS total FROM cash_receipts
       WHERE shift_id=?
     `).get(current.id);
@@ -167,7 +167,8 @@ export async function commitCash(database: DatabaseSync, input: CashInput,cashie
     if (!catalog) throw new Error('Download the catalog before the first checkout');
     if (catalog.version !== input.catalogVersion) throw new Error('Catalog prices changed. Review the cart before completing the sale');
     const upi = savedUpi(database);
-    if (upi && input.tender==='credit') throw new Error('Finish the existing UPI attempt first');
+    if (input.tender==='card' && !validCardReference(input.cardReference)) throw new Error('Enter the terminal slip reference or RRN (up to 12 digits).');
+    if (upi && (input.tender==='credit' || input.tender==='card')) throw new Error('Finish the existing UPI attempt first');
     if (upi && upi.operationId !== input.operationId) throw new Error('Finish the existing UPI attempt first');
     if (input.tender === 'upi' && upi?.status !== 'paid') throw new Error('Confirm UPI payment before completing the sale');
     if (!input.tender && upi && (!input.fallback || upi.status === 'paid')) {
@@ -206,14 +207,19 @@ export async function commitCash(database: DatabaseSync, input: CashInput,cashie
       ...(discountMinor && input.approval && {approval:input.approval}),
       ...(discountMinor && !input.approval && {policyId:catalog.discountPolicy?.id,pricedAt:at,offerCode}),
       ...(input.tender === 'upi' && { tender: 'upi' as const,cashPortionMinor:upi?.cashPortionMinor }),
+      ...(input.tender==='card' && {tender:'card' as const,cardReference:input.cardReference}),
       ...(input.tender === 'credit' && { tender:'credit' as const }),
     };
     if (!isCashReceiptV1(payload)) throw new Error('Check item quantities, discount and cash tendered');
     const {total} = saleTotals(lines,discountMinor);
     if (input.tender === 'upi' && upi?.amountMinor !== total-(upi?.cashPortionMinor ?? 0)) throw new Error('UPI amount does not match the cart');
+    const occurredAt=new Date().toISOString();
+    if (payload.cardReference && database.prepare(`SELECT 1 FROM cash_receipts WHERE register_id=?
+        AND json_extract(envelope,'$.payload.cardReference')=? AND date(json_extract(envelope,'$.occurredAt'),'+330 minutes')=date(?,'+330 minutes')`)
+        .get(identity.registerId,payload.cardReference,occurredAt)) throw new Error('This terminal reference was already recorded on this register today.');
     const envelope: Envelope = {
       version: 1, merchantId: identity.merchantId, branchId: identity.branchId, registerId: identity.registerId,
-      operationId: input.operationId, occurredAt: new Date().toISOString(), payload,
+      operationId: input.operationId, occurredAt, payload,
     };
     if (input.tender==='credit') {
       database.prepare('INSERT INTO pending_credit VALUES (?,?,?)').run(identity.registerId,input.operationId,JSON.stringify(envelope));

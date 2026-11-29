@@ -12,7 +12,7 @@ export function SalesChart({ labels, values, title, type, currency }: {
     const formatter = new Intl.NumberFormat(undefined,{style:'currency',currency});
     const chart = new Chart(canvas.current,{
       type, data:{labels,datasets:[{label:title,data:values,borderColor:'#185847',
-        backgroundColor:type === 'pie' ? ['#185847','#e2a544'] : '#185847',pointRadius:values.length > 32 ? 0 : 3}]},
+        backgroundColor:type === 'pie' ? ['#185847','#e2a544','#4177a8','#93548b'] : '#185847',pointRadius:values.length > 32 ? 0 : 3}]},
       options:{responsive:true,maintainAspectRatio:false,animation:false,
         plugins:{tooltip:{callbacks:{label:context => formatter.format(Number(context.raw))}}},
         ...(type === 'line' && {scales:{y:{beginAtZero:true},x:{ticks:{maxTicksLimit:8}}}})}

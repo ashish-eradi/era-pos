@@ -22,11 +22,14 @@ export type ReturnReceipt = {
   cashRefundMinor?:number;
   creditMinor: number;
   differenceMinor: number;
-  tender: 'cash' | 'upi' | 'credit';
+  tender: 'cash' | 'upi' | 'credit' | 'card';
+  cardReference?:string;
+  cardAdjustmentReference?:string;
   completedAt?: string;
 };
 
 export function returnTenderLabel(receipt:ReturnReceipt) {
+  if (receipt.tender==='card') return 'Card · Sale ref '+receipt.cardReference+(receipt.cardAdjustmentReference?' · Adjustment ref '+receipt.cardAdjustmentReference:'');
   if (receipt.tender!=='upi' || !receipt.cashRefundMinor) return receipt.tender.toUpperCase();
   const format=new Intl.NumberFormat(undefined,{style:'currency',currency:receipt.currency});
   return 'Cash '+format.format(receipt.cashRefundMinor/100)+' + UPI '+format.format((-receipt.differenceMinor-receipt.cashRefundMinor)/100);

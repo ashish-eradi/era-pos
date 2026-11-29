@@ -15,6 +15,7 @@ async function main() {
   const codes = {TEA:'茶-' + '0123456789'.repeat(6),COFFEE:'0012345678905'};
   let policy={cap:{kind:'flat',value:0},offers:[]};
   const purchaseOrders = [];
+  let cardAdjustmentReference;
   const customers = new Map();
   const khata={country:'IN',limitMinor:'5000',balanceMinor:'1500',entries:[]};
   const modifiers = new Map();
@@ -64,6 +65,13 @@ async function main() {
         purchaseOrders[0].status='partial'; purchaseOrders[0].lines[0].received=2;
         res.setHeader('Content-Type','application/json'); res.end('{"duplicate":false}'); return;
       }
+      if (path.endsWith('/returns/remote-return/approve') && req.method==='POST') {
+        const chunks=[];
+        for await (const chunk of req) chunks.push(chunk);
+        const body=JSON.parse(Buffer.concat(chunks));
+        assert.deepEqual(body,{cardAdjustmentReference:'REF-59'}); cardAdjustmentReference=body.cardAdjustmentReference;
+        res.setHeader('Content-Type','application/json');res.end('{"status":"complete"}');return;
+      }
       if (path.endsWith('/C-1/khata') && req.method === 'POST') {
         const chunks=[];
         for await (const chunk of req) chunks.push(chunk);
@@ -93,7 +101,7 @@ async function main() {
         path.endsWith('/inventory') ? {items:[{sku:'TEA',product:'Tea',onHand:5,damaged:0,threshold:null}],documents:[],orders:purchaseOrders,
           stores:['Central','West'].filter(id=>!path.includes('/'+id+'/')).map(id=>({id,name:id})),transfers:transfers.map(t=>({...t,incoming:path.includes('/Central/')}))} :
         path.endsWith('/returns') ? [{id:'remote-return',saleId:'origin-sale',registerId:'A',requestedAt:'2026-11-24T10:00:00Z',
-          status:'requested',currency:'INR',reason:'Damaged',tender:'cash',differenceMinor:-500,lines:[{sku:'TEA',product:'Tea',quantity:1,disposition:'damaged'}],
+          status:cardAdjustmentReference?'complete':'requested',currency:'INR',reason:'Damaged',tender:'card',cardReference:'SLIP-59',cardAdjustmentReference,differenceMinor:-500,lines:[{sku:'TEA',product:'Tea',quantity:1,disposition:'damaged'}],
           crossStore:{soldAt:'West',returnedAt:'Central',saleBranchId:'West',returnBranchId:'Central'}}] :
         path.endsWith('/customers') ? [...customers.values()] : path.endsWith('/C-1/khata') ? khata :
         path.endsWith('/C-1/purchases') ? [{id:'linked-sale',register:'A',occurredAt:'2026-11-24T10:00:00Z',currency:'INR',totalMinor:500,lines:[{sku:'TEA',product:'Tea',quantity:1}]}] :
@@ -234,6 +242,8 @@ async function main() {
     await waitFor("document.body.innerText.includes('remote-return')");
     await run("[...document.querySelectorAll('summary')].find(s=>s.textContent.includes('remote-return')).click()");
     await waitFor("document.body.innerText.includes('Sold at West · Returned at Central') && document.body.innerText.includes('Approve return')");
+    await run("const ref=document.querySelector('input[name=reference]');ref.value='ref-59';ref.form.requestSubmit()");
+    await waitFor("document.body.innerText.includes('Adjustment ref REF-59')");
     win.setContentSize(390,844);
     await waitFor("document.querySelector('.menu-trigger').offsetWidth > 0");
     await run("document.querySelector('.menu-trigger').click()");

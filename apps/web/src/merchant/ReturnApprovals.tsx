@@ -21,11 +21,11 @@ export function ReturnApprovals({ path, token }: { path: string; token: string }
       <p>{item.tender==='credit' ? 'Khata adjustment' : item.differenceMinor < 0 ? 'Refund' : 'Collect'} {new Intl.NumberFormat(undefined, {
         style: 'currency', currency: item.currency,
       }).format(Math.abs(item.differenceMinor) / 100)} · {returnTenderLabel(item)}</p>
-      {['requested','pending_refund'].includes(item.status) && <Action title={item.status === 'requested' ? 'Approve return' : 'Check provider refund'} run={async () => {
-        const result = await request<ReturnReceipt>(`${path}/${item.id}/approve`,token,{});
+      {['requested','pending_refund'].includes(item.status) && <Action title={item.status === 'requested' ? 'Approve return' : 'Check provider refund'} run={async form => {
+        const result = await request<ReturnReceipt>(`${path}/${item.id}/approve`,token,item.tender==='card' && item.differenceMinor!==0 ? {cardAdjustmentReference:String(form.get('reference')).trim().toUpperCase()} : {});
         await load();
         return result.status;
-      }} />}
+      }}>{item.tender==='card' && item.differenceMinor!==0 && <label>Approved terminal {item.differenceMinor<0?'refund':'charge'} slip or RRN<input name="reference" required maxLength={32}/></label>}</Action>}
     </details>)}</section>)}
   </section>;
 }

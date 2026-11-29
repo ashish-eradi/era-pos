@@ -35,7 +35,7 @@ export async function printReturn(receipt: ReturnReceipt): Promise<void> {
     <p>${escape(receipt.reason)}</p><ul>${rows}</ul>
     ${replacement ? `<p>Replacement ${escape(replacement.product)} × ${replacement.quantity} · ${money(saleTotals([replacement],0).total)}</p>` : ''}
     <p>Total credit ${money(receipt.creditMinor)}</p>
-    <strong>${receipt.tender==='credit' ? 'Khata adjustment' : difference < 0 ? 'Refund' : difference > 0 ? 'Collected' : 'Even exchange'} ${money(Math.abs(difference))} · ${returnTenderLabel(receipt)}</strong></html>`);
+    <strong>${receipt.tender==='credit' ? 'Khata adjustment' : difference < 0 ? 'Refund' : difference > 0 ? 'Collected' : 'Even exchange'} ${money(Math.abs(difference))} · ${escape(returnTenderLabel(receipt))}</strong></html>`);
 }
 
 async function printDocument(html: string, drawer=false) {

@@ -6,7 +6,7 @@ export type HealthResponseV1 = {
 export * from './discounts';
 export { validQuantity, lineAmount, units } from './quantity';
 export type { Unit } from './quantity';
-export { cashAmount, cashSubtotal, isCashReceiptV1, validModifiers } from './cash';
+export { cashAmount, cashSubtotal, isCashReceiptV1, validCardReference, validModifiers } from './cash';
 export type { CashLineV1, CashReceiptV1, ItemModifier } from './cash';
 
 export { saleTotals, catalogLine, validCessRate, gstStates, gstComponents, validBuyer } from './gst';

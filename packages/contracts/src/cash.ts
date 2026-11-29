@@ -34,13 +34,18 @@ export type CashReceiptV1 = {
   lines: CashLineV1[];
   discountMinor: number;
   tenderedMinor: number;
-  tender?: 'upi'|'credit';
+  tender?: 'upi'|'credit'|'card';
+  cardReference?:string;
   cashPortionMinor?:number;
   approval?: string;
   policyId?:string;
   offerCode?:string;
   pricedAt?:string;
 };
+
+export function validCardReference(value:unknown):value is string {
+  return typeof value==='string' && /^[A-Z0-9][A-Z0-9/-]{0,31}$/.test(value) && value.replace(/\D/g,'').length<=12;
+}
 
 export function cashAmount(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= 1_000_000_000_000;
@@ -84,10 +89,11 @@ export function isCashReceiptV1(value: unknown): value is CashReceiptV1 {
     receipt.lines.reduce((sum,l)=>sum+(l.offerMinor ?? 0),0)>receipt.discountMinor) return false;
   const {total} = saleTotals(receipt.lines,receipt.discountMinor);
   if (receipt.invoiceNumber !== undefined && (typeof receipt.invoiceNumber!=='string' || !receipt.lines.some(line=>line.gst) || !validBuyer(receipt.buyer,total))) return false;
+  if (receipt.tender==='card' ? !validCardReference(receipt.cardReference) : receipt.cardReference!==undefined) return false;
   if (receipt.cashPortionMinor!==undefined && (receipt.tender!=='upi' || !cashAmount(receipt.cashPortionMinor) || receipt.cashPortionMinor<=0 || receipt.cashPortionMinor>=total)) return false;
   return new Set(receipt.lines.map(({ sku }) => sku)).size === receipt.lines.length &&
     cashAmount(subtotal) && receipt.discountMinor <= subtotal && cashAmount(total) && (receipt.tender==='credit' ? receipt.tenderedMinor===0 : receipt.tenderedMinor >= total) &&
     (receipt.discountMinor === 0 || receipt.policyId!==undefined || (typeof receipt.approval === 'string' && /^[A-Za-z0-9_-]{43}$/.test(receipt.approval))) &&
-    (receipt.tender === undefined || (receipt.tender==='credit' && !!receipt.customerCode && receipt.currency==='INR' && total>0) || (receipt.tender === 'upi' && receipt.currency === 'INR' &&
+    (receipt.tender === undefined || (receipt.tender==='card' && receipt.currency==='INR' && total>0 && receipt.tenderedMinor===total) || (receipt.tender==='credit' && !!receipt.customerCode && receipt.currency==='INR' && total>0) || (receipt.tender === 'upi' && receipt.currency === 'INR' &&
       (receipt.discountMinor === 0 || !!receipt.policyId) && receipt.tenderedMinor === total && total > 0));
 }

@@ -84,6 +84,7 @@ export class CashController {
       shiftId: receipt.shiftId, currency: receipt.currency, lines, discountMinor: receipt.discountMinor,
       tenderedMinor: receipt.tenderedMinor, totalMinor: saleTotals(lines,receipt.discountMinor).total,
       ...(receipt.policyId && {policyId:receipt.policyId,offerCode:receipt.offerCode,pricedAt:receipt.pricedAt}),
+      ...(receipt.tender==='card' && {cardReference:receipt.cardReference}),
       ...(receipt.tender && { tender: receipt.tender,cashPortionMinor:receipt.cashPortionMinor }),
       customerCode:receipt.customerCode,
       cashier:receipt.cashier && {id:receipt.cashier.id,name:receipt.cashier.name},buyer:receipt.buyer, brand:receipt.brand, invoiceNumber:receipt.invoiceNumber, placeOfSupply:receipt.placeOfSupply,
@@ -108,6 +109,9 @@ export class CashController {
         ? { version: 1, operationId, status: 'replayed', committedAt: existing.rows[0].committed_at.toISOString() }
         : fail('operation_conflict');
       if (receipt.currency !== (scope.country_code === 'IN' ? 'INR' : 'USD')) return fail('invalid_operation');
+      if (receipt.tender==='card' && (await client.query(`SELECT 1 FROM cash_sales WHERE merchant_id=$1 AND register_id=$2
+        AND receipt->>'cardReference'=$3 AND (occurred_at AT TIME ZONE 'Asia/Kolkata')::date=($4::timestamptz AT TIME ZONE 'Asia/Kolkata')::date`,
+        [merchant,register,receipt.cardReference,occurredAt])).rowCount) return fail('operation_conflict');
       if (await shiftClosed(client, merchant, register, receipt.shiftId)) return fail('invalid_operation');
       if (receipt.invoiceNumber) {
         const {rows:[series]} = await client.query('SELECT invoice_series::text AS prefix FROM registers WHERE merchant_id=$1 AND id=$2',[merchant,register]);

@@ -4,7 +4,8 @@ export type CashInput = {
   operationId: string; shiftId: string; catalogVersion: string; lines: Array<{ sku: string; quantity: number; modifierNames?: string[] }>;
   offerCode?:string;
   discountMinor: number; tenderedMinor: number; approval?: string;
-  tender?: 'upi'|'credit';
+  tender?: 'upi'|'credit'|'card';
+  cardReference?:string;
   fallback?: boolean;
   cashPortionMinor?:number;
   placeOfSupply?:string;
