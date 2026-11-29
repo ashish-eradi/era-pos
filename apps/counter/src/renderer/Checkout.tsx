@@ -14,7 +14,7 @@ export function Checkout({ page, navigate, catalog, reloadCatalog }: { page: str
   const [state, setState] = useState<CashState>();
   const clearDialog = useRef<HTMLDialogElement>(null);
   const [customerQuery,searchCustomer] = useState('');
-  const [method,setMethod] = useState<'cash'|'upi'|'split'>('cash');
+  const [method,setMethod] = useState<'cash'|'upi'|'split'|'credit'>('cash');
   const [selectedCustomer,setCustomer] = useState('');
   const customerCode = state?.upi ? state.upi.customerCode : selectedCustomer || undefined;
   const [buyerDetails,setBuyerDetails]=useState(blankBuyer);
@@ -169,7 +169,7 @@ export function Checkout({ page, navigate, catalog, reloadCatalog }: { page: str
     const rows=lines.map((line,i)=>({product:[line.product,...(line.modifiers ?? []).map(m=>m.name)].join(" · "),quantity:line.quantity,amount:totals.breakdown[i].payable}));
     const final=completed ? saleTotals(latestReceipt.payload.lines,latestReceipt.payload.discountMinor) : undefined;
     window.counter.updateCustomerDisplay(page==='Sell' && currency && (completed || rows.length) ? {
-      currency,lines:rows,total:final?.total ?? totals.total,completed
+      currency,lines:rows,total:final?.total ?? totals.total,completed,credit:completed && latestReceipt.payload.tender==='credit'
     }:null);
   },[page,currency,latestReceipt,lines,totals]);
   const search = query.trim().toLowerCase();
@@ -212,11 +212,13 @@ export function Checkout({ page, navigate, catalog, reloadCatalog }: { page: str
     });
   }
 
-  async function complete(tenderedMinor: number, discountMinor: number, approval?: string, tender?: 'upi') {
+  async function complete(tenderedMinor: number, discountMinor: number, approval?: string, tender?: 'upi'|'credit') {
       if (!state?.shift || !catalog) return;
-      const id = await window.counter.cashSale({
+      let id:string;
+      try { id = state.pendingCredit ? await window.counter.resolveCredit(state.pendingCredit) : await window.counter.cashSale({
         operationId, shiftId: state.shift.id, catalogVersion: catalog.version, lines:checkoutLines, discountMinor, offerCode,tenderedMinor, approval, tender, fallback,placeOfSupply,buyer,customerCode,
-      });
+      }); } catch (failure) {setState(await window.counter.cashState());throw failure;}
+      setMethod('cash');
       setTender(''); setReduction('');
       setLastReceipt(id);
       setCart({}); setOptions({}); setCustomer(''); setCashPart(''); setBuyerDetails(blankBuyer); setDestination('');
@@ -229,12 +231,13 @@ export function Checkout({ page, navigate, catalog, reloadCatalog }: { page: str
       await reloadCatalog();
       const saved = next.receipts.find((item) => item.operationId === id);
       const change = saved ? saved.payload.tenderedMinor - saleTotals(saved.payload.lines,saved.payload.discountMinor).total : 0;
-      setNotice(tender ? (saved?.payload.cashPortionMinor ? 'Split sale saved.' : 'UPI sale saved.') : `Sale saved. Change ${money(change)}.`);
+      setNotice(tender==='credit' ? 'Sale charged to customer Khata.' : tender ? (saved?.payload.cashPortionMinor ? 'Split sale saved.' : 'UPI sale saved.') : `Sale saved. Change ${money(change)}.`);
       void window.counter.syncCash().then(setState).catch(() => undefined);
   }
 
   function sell(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (method==='credit' && !needsApproval) {if (customerCode && !invalidOffer) void run(()=>complete(0,discountMinor,undefined,'credit')); return;}
     const data = new FormData(event.currentTarget);
     void run(() => complete(Math.round(Number(data.get('tendered')) * 100), discountMinor, String(data.get('approval') ?? '').trim()));
   }
@@ -260,7 +263,7 @@ export function Checkout({ page, navigate, catalog, reloadCatalog }: { page: str
       {lastAttempt && ` Last attempt ${new Date(lastAttempt).toLocaleTimeString()}.`}</p>}
     {!!state?.rejected && <p className="queue-rejected" role="alert">{state.rejected} sales rejected. Review them in Register.</p>}
     <div hidden={page !== 'Sell'}>
-    {!state ? <div className="skeleton" role="status" aria-label="Loading checkout"/> : !state.shift ? <form ref={shiftForm} onSubmit={(event) => count(event, false)}>
+    {!state ? <div className="skeleton" role="status" aria-label="Loading checkout"/> : state.pendingCredit ? <section><h3>Credit sale awaiting confirmation</h3><p>Receipt {state.pendingCredit}</p><button disabled={busy} onClick={()=>void run(()=>complete(0,0,undefined,'credit'))}>Check credit sale</button></section> : !state.shift ? <form ref={shiftForm} onSubmit={(event) => count(event, false)}>
       <label>Opening cash ({currency ?? "minor units"})<input name="amount" type="number" min="0" step={currency ? ".01" : "1"} required defaultValue="0" /></label>
       <button disabled={busy || !state}>Open shift <kbd>F8</kbd></button>
     </form> : <>
@@ -359,8 +362,9 @@ export function Checkout({ page, navigate, catalog, reloadCatalog }: { page: str
             {invalidOffer && <p role="alert">Coupon is expired or does not apply to this cart.</p>}
             {!offerCode && <label>Discount ({currency})<input name="discount" value={reduction} onChange={e=>setReduction(e.target.value)} type="number" min=".01" step=".01" required /></label>}
             {!offerCode && <small>Cashier limit {money(quote.limit)}</small>}</>}</>}
-            {catalog?.currency === 'INR' && !payment && <div className="payment-methods" aria-label="Payment method">{(['cash','upi','split'] as const).map(value=><button type="button" key={value} disabled={needsApproval && value!=='cash'} aria-pressed={method===value} onClick={()=>{setMethod(value);setCashPart('');}}>{{cash:'Cash',upi:'UPI',split:'Split'}[value]}</button>)}</div>}
-            {catalog?.currency === 'INR' && !payment && !needsApproval && method!=='cash' && <>{method==='split' && <label>Cash portion for split payment ({currency})<input name="cashPart" type="number" step=".01" min="0" placeholder="0" value={cashPart} onChange={e=>setCashPart(e.target.value)}/></label>}<button disabled={invalidOffer || method==='split' && !(Number(cashPart)>0 && Math.round(Number(cashPart)*100)<totals.total)} type="button" onClick={() => checkUpi(true)}>{Number(cashPart)>0?'Start split payment':'Start UPI payment'}</button></>}
+            {catalog?.currency === 'INR' && !payment && <div className="payment-methods" aria-label="Payment method">{(['cash','upi','split','credit'] as const).map(value=><button type="button" key={value} disabled={needsApproval && value!=='cash'} aria-pressed={method===value} onClick={()=>{setMethod(value);setCashPart('');}}>{{cash:'Cash',upi:'UPI',split:'Split',credit:'Khata'}[value]}</button>)}</div>}
+            {catalog?.currency === 'INR' && !payment && !needsApproval && (method==='upi' || method==='split') && <>{method==='split' && <label>Cash portion for split payment ({currency})<input name="cashPart" type="number" step=".01" min="0" placeholder="0" value={cashPart} onChange={e=>setCashPart(e.target.value)}/></label>}<button disabled={invalidOffer || method==='split' && !(Number(cashPart)>0 && Math.round(Number(cashPart)*100)<totals.total)} type="button" onClick={() => checkUpi(true)}>{Number(cashPart)>0?'Start split payment':'Start UPI payment'}</button></>}
+            {method==='credit' && !payment && !needsApproval && <><button type="button" disabled={busy || !customerCode || invalidOffer || totals.total<=0} onClick={()=>void run(()=>complete(0,discountMinor,undefined,'credit'))}>Charge {money(totals.total)} to Khata</button>{!customerCode && <p>Select a customer for credit checkout.</p>}</>}
             {payment && <>
               <p>UPI {payment.status} · {money(payment.amountMinor)}{payment.cashPortionMinor ? ` · Cash to collect ${money(payment.cashPortionMinor)}` : ''}</p>
               {payment.shortUrl && payment.status === 'pending' && <>

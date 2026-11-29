@@ -26,8 +26,8 @@ export function SaleReceipt({ sale }: { sale: SyncRequestV1<CashReceiptV1> & {re
         <td>{line.quantity} {line.unit}</td><td>{money(breakdown[i].payable)}</td></tr>)}</tbody></table>
     <dl><dt>Before tax and discount</dt><dd>{money(total-tax+receipt.discountMinor)}</dd><dt>Discount {receipt.offerCode && <small>{receipt.offerCode}</small>}</dt><dd>{money(receipt.discountMinor)}</dd>
       {receipt.invoiceNumber && Object.entries(summary).map(([key,amount])=><div key={key} className="tax-row"><dt>{key}</dt><dd>{money(amount)}</dd></div>)}
-      {savings>0 && <><dt>You saved</dt><dd>{money(savings)}</dd></>}<dt>Total</dt><dd><strong>{money(total)}</strong></dd>{receipt.cashPortionMinor && <><dt>Cash paid</dt><dd>{money(receipt.cashPortionMinor)}</dd></>}<dt>{receipt.tender === 'upi' ? 'UPI paid' : 'Cash tendered'}</dt><dd>{money(receipt.tenderedMinor-(receipt.cashPortionMinor ?? 0))}</dd>
-      {receipt.tender !== 'upi' && <><dt>Change</dt><dd>{money(receipt.tenderedMinor-total)}</dd></>}</dl>
+      {savings>0 && <><dt>You saved</dt><dd>{money(savings)}</dd></>}<dt>Total</dt><dd><strong>{money(total)}</strong></dd>{receipt.cashPortionMinor && <><dt>Cash paid</dt><dd>{money(receipt.cashPortionMinor)}</dd></>}<dt>{receipt.tender==='credit' ? 'Khata · '+receipt.customerCode : receipt.tender === 'upi' ? 'UPI paid' : 'Cash tendered'}</dt><dd>{money(receipt.tender==='credit' ? total : receipt.tenderedMinor-(receipt.cashPortionMinor ?? 0))}</dd>
+      {!receipt.tender && <><dt>Change</dt><dd>{money(receipt.tenderedMinor-total)}</dd></>}</dl>
     <footer>{sale.registration && <section>
       <strong>Registered e-invoice</strong><small>IRN {sale.registration.irn}</small>
       <small>Acknowledgement {sale.registration.acknowledgement} · {sale.registration.acknowledgedAt}</small>

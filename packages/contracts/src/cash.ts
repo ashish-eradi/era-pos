@@ -34,7 +34,7 @@ export type CashReceiptV1 = {
   lines: CashLineV1[];
   discountMinor: number;
   tenderedMinor: number;
-  tender?: 'upi';
+  tender?: 'upi'|'credit';
   cashPortionMinor?:number;
   approval?: string;
   policyId?:string;
@@ -86,8 +86,8 @@ export function isCashReceiptV1(value: unknown): value is CashReceiptV1 {
   if (receipt.invoiceNumber !== undefined && (typeof receipt.invoiceNumber!=='string' || !receipt.lines.some(line=>line.gst) || !validBuyer(receipt.buyer,total))) return false;
   if (receipt.cashPortionMinor!==undefined && (receipt.tender!=='upi' || !cashAmount(receipt.cashPortionMinor) || receipt.cashPortionMinor<=0 || receipt.cashPortionMinor>=total)) return false;
   return new Set(receipt.lines.map(({ sku }) => sku)).size === receipt.lines.length &&
-    cashAmount(subtotal) && receipt.discountMinor <= subtotal && cashAmount(total) && receipt.tenderedMinor >= total &&
+    cashAmount(subtotal) && receipt.discountMinor <= subtotal && cashAmount(total) && (receipt.tender==='credit' ? receipt.tenderedMinor===0 : receipt.tenderedMinor >= total) &&
     (receipt.discountMinor === 0 || receipt.policyId!==undefined || (typeof receipt.approval === 'string' && /^[A-Za-z0-9_-]{43}$/.test(receipt.approval))) &&
-    (receipt.tender === undefined || (receipt.tender === 'upi' && receipt.currency === 'INR' &&
+    (receipt.tender === undefined || (receipt.tender==='credit' && !!receipt.customerCode && receipt.currency==='INR' && total>0) || (receipt.tender === 'upi' && receipt.currency === 'INR' &&
       (receipt.discountMinor === 0 || !!receipt.policyId) && receipt.tenderedMinor === total && total > 0));
 }

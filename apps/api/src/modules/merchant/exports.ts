@@ -23,6 +23,7 @@ export async function completeNextMerchantExport(database: Pool): Promise<void> 
             FROM catalog_barcodes c WHERE c.merchant_id = job.merchant_id
           ), '[]'::jsonb)
         ) || CASE WHEN export.kind = 'archive' THEN jsonb_build_object(
+          'customerLedger', COALESCE((SELECT jsonb_agg(to_jsonb(l) - 'merchant_id' ORDER BY recorded_at) FROM customer_ledger l WHERE l.merchant_id=job.merchant_id),'[]'),
           'customers', COALESCE((SELECT jsonb_agg(to_jsonb(c) - 'merchant_id') FROM customers c WHERE c.merchant_id = job.merchant_id),'[]'),
           'catalog', COALESCE((SELECT jsonb_agg(to_jsonb(c) - 'merchant_id') FROM branch_catalog c WHERE c.merchant_id = job.merchant_id),'[]'),
           'stockMovements', COALESCE((SELECT jsonb_agg(to_jsonb(m) - 'merchant_id') FROM stock_movements m WHERE m.merchant_id = job.merchant_id),'[]'),

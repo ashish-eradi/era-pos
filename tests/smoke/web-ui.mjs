@@ -16,6 +16,7 @@ async function main() {
   let policy={cap:{kind:'flat',value:0},offers:[]};
   const purchaseOrders = [];
   const customers = new Map();
+  const khata={country:'IN',limitMinor:'5000',balanceMinor:'1500',entries:[]};
   const modifiers = new Map();
   const photos = new Map();
   const server = createServer(async (req,res) => {
@@ -63,6 +64,15 @@ async function main() {
         purchaseOrders[0].status='partial'; purchaseOrders[0].lines[0].received=2;
         res.setHeader('Content-Type','application/json'); res.end('{"duplicate":false}'); return;
       }
+      if (path.endsWith('/C-1/khata') && req.method === 'POST') {
+        const chunks=[];
+        for await (const chunk of req) chunks.push(chunk);
+        const payment=JSON.parse(Buffer.concat(chunks));
+        assert.deepEqual(payment,{kind:'payment',amountMinor:1000,note:'BANK-17'});
+        khata.balanceMinor='500';
+        khata.entries.push({kind:'payment',reference:payment.note,note:payment.note,amountMinor:'-1000',balanceMinor:'500',recordedAt:new Date().toISOString()});
+        res.setHeader('Content-Type','application/json');res.end('{"code":"C-1"}');return;
+      }
       if (path.endsWith('/customers') && req.method === 'POST') {
         const body = [];
         for await (const chunk of req) body.push(chunk);
@@ -85,7 +95,7 @@ async function main() {
         path.endsWith('/returns') ? [{id:'remote-return',saleId:'origin-sale',registerId:'A',requestedAt:'2026-11-24T10:00:00Z',
           status:'requested',currency:'INR',reason:'Damaged',tender:'cash',differenceMinor:-500,lines:[{sku:'TEA',product:'Tea',quantity:1,disposition:'damaged'}],
           crossStore:{soldAt:'West',returnedAt:'Central',saleBranchId:'West',returnBranchId:'Central'}}] :
-        path.endsWith('/customers') ? [...customers.values()] :
+        path.endsWith('/customers') ? [...customers.values()] : path.endsWith('/C-1/khata') ? khata :
         path.endsWith('/C-1/purchases') ? [{id:'linked-sale',register:'A',occurredAt:'2026-11-24T10:00:00Z',currency:'INR',totalMinor:500,lines:[{sku:'TEA',product:'Tea',quantity:1}]}] :
         path.endsWith('/dashboard') ? {currency:'INR',returns:0,products:[],categories:[],buckets:[],
           registers:[{id:'A',name:'Till A',provisional:false}]} :
@@ -190,6 +200,9 @@ async function main() {
     await waitFor("document.body.innerText.includes('Purchase history') && document.querySelector('.desk section details:last-child summary')");
     await run("document.querySelector('.desk section details:last-child summary').click()");
     await waitFor("document.body.innerText.includes('linked-sale') && document.body.innerText.includes('Tea')");
+    await waitFor("!!document.querySelector('input[name=payment]')");
+    await run("const f=document.querySelector('input[name=payment]').form;f.elements.payment.value='10';f.elements.reference.value='BANK-17';f.requestSubmit()");
+    await waitFor("document.body.innerText.includes('BANK-17') && document.body.innerText.includes('Repayment recorded.')");
     await run("[...document.querySelectorAll('.rail button')].find(b=>b.textContent==='Inventory').click()");
     await waitFor("document.body.innerText.includes('New purchase order')");
     await run(`const poForm=document.querySelector('input[name=supplier]').form;

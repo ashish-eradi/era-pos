@@ -3,6 +3,8 @@ import type { Pool } from 'pg';
 import { branchActor } from './branch-access';
 import { MERCHANT_DATABASE } from './merchant.controller';
 import { email, record, text, transaction } from '../onboarding/shared';
+import { cashAmount } from '@era/contracts';
+import { postKhata } from './khata';
 
 @Controller('v1/merchants/:merchant/branches/:branch/customers')
 export class Customers {
@@ -37,6 +39,47 @@ export class Customers {
           const same = await client.query('SELECT 1 FROM customers WHERE merchant_id=$1 AND branch_id=$2 AND code=$3 AND name=$4 AND email IS NOT DISTINCT FROM $5 AND phone IS NOT DISTINCT FROM $6',fields);
           if (!same.rowCount) throw new ConflictException('This customer code is already assigned');
         }
+      }
+      return {code};
+    });
+  }
+
+  @Get(':code/khata')
+  ledger(@Param('merchant') merchant:string,@Param('branch') branch:string,@Param('code') code:string,@Headers('authorization') auth?:string) {
+    return transaction(this.database,async client=>{
+      await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+      await branchActor(client,merchant,branch,['owner','manager'],auth);
+      const key=[merchant,branch,code];
+      const {rows}=await client.query(`SELECT m.country_code AS country,c.credit_limit_minor AS "limitMinor",c.balance_minor AS "balanceMinor"
+        FROM customers c JOIN merchants m ON m.id=c.merchant_id WHERE c.merchant_id=$1 AND c.branch_id=$2 AND c.code=$3`,key);
+      if (!rows.length) throw new NotFoundException();
+      const entries=await client.query(`SELECT kind,reference,amount_minor AS "amountMinor",balance_minor AS "balanceMinor",
+        note,recorded_at AS "recordedAt" FROM customer_ledger WHERE merchant_id=$1 AND branch_id=$2 AND code=$3 ORDER BY recorded_at DESC,reference`,key);
+      return {...rows[0],entries:entries.rows};
+    });
+  }
+
+  @Post(':code/khata')
+  updateLedger(@Param('merchant') merchant:string,@Param('branch') branch:string,@Param('code') code:string,@Body() body:unknown,@Headers('authorization') auth?:string) {
+    return transaction(this.database,async client=>{
+      await branchActor(client,merchant,branch,['owner','manager'],auth);
+      const key=[merchant,branch,code];
+      const {rows}=await client.query(`SELECT c.balance_minor FROM customers c JOIN merchants m ON m.id=c.merchant_id
+        WHERE c.merchant_id=$1 AND c.branch_id=$2 AND c.code=$3 AND m.country_code='IN' FOR UPDATE OF c`,key);
+      if (!rows.length) throw new NotFoundException();
+      const data=record(body);
+      const amount=data.amountMinor;
+      if (!cashAmount(amount)) throw new BadRequestException('Enter a valid amount in paise');
+      if (data.kind==='limit') {
+        if (amount<Number(rows[0].balance_minor)) throw new ConflictException('Limit must cover the outstanding balance');
+        await client.query('UPDATE customers SET credit_limit_minor=$4 WHERE merchant_id=$1 AND branch_id=$2 AND code=$3',[...key,amount]);
+      } else {
+        if (data.kind!=='payment' || !amount) throw new BadRequestException('Enter a positive repayment');
+        const note=text(data.note,'payment reference',120),id=note.toUpperCase();
+        const prior=await client.query("SELECT amount_minor,note FROM customer_ledger WHERE merchant_id=$1 AND branch_id=$2 AND code=$3 AND kind='payment' AND reference=$4",[...key,id]);
+        if (prior.rowCount) {
+          if (Number(prior.rows[0].amount_minor)!==-amount) throw new ConflictException('Payment reference already used');
+        } else if (!await postKhata(client,key,'payment',id,-amount,note)) throw new ConflictException('Payment exceeds the balance due');
       }
       return {code};
     });

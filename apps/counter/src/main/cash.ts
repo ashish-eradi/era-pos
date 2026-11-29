@@ -68,7 +68,8 @@ export function cashState(database: DatabaseSync): CashState {
       .map(row => ({ id: String(row.id), status: String(row.status), attempts: Number(row.attempts),
         attemptedAt: row.attempted_at ? String(row.attempted_at) : null, error: row.error && String(row.error) || '' })),
     shift: shift && { id: shift.id, openedAt: shift.opened_at },
-    receipts, upi: savedUpi(database), pending: Number(counts.find(({ status }) => status === 'pending')?.count ?? 0) + queuedShiftCloses(database,identity.registerId).count,
+    receipts, upi: savedUpi(database),pendingCredit:database.prepare('SELECT id FROM pending_credit WHERE register_id=?').get(identity.registerId)?.id as string|undefined,
+    pending: Number(counts.find(({ status }) => status === 'pending')?.count ?? 0) + queuedShiftCloses(database,identity.registerId).count,
     rejected: Number(counts.find(({ status }) => status === 'rejected')?.count ?? 0),
   };
 }
@@ -117,13 +118,14 @@ export function clearRejected(database: DatabaseSync, id: string) {
 }
 
 export function closeShift(database: DatabaseSync, amount: number,cashierId?:string) {
+  if (database.prepare('SELECT 1 FROM pending_credit WHERE register_id=?').get(register(database).registerId)) throw new Error('Resolve the pending credit sale before closing');
   if (savedUpi(database)) throw new Error('Resolve the UPI attempt before closing this shift');
   if (!cashAmount(amount)) throw new Error('Enter the counted cash in minor units');
   return atomic(database, () => {
     const current = openShift(database, register(database).registerId);
     if (!current) throw new Error('Open a shift first');
     const sales = database.prepare(`
-      SELECT COALESCE(sum(CASE WHEN json_extract(envelope,'$.payload.tender')='upi'
+      SELECT COALESCE(sum(CASE WHEN json_extract(envelope,'$.payload.tender')='credit' THEN 0 WHEN json_extract(envelope,'$.payload.tender')='upi'
         THEN coalesce(json_extract(envelope,'$.payload.cashPortionMinor'),0) ELSE total_minor END),0) AS total FROM cash_receipts
       WHERE shift_id=?
     `).get(current.id);
@@ -154,9 +156,10 @@ export async function commitCash(database: DatabaseSync, input: CashInput,cashie
     });
     if (!response.ok) throw new Error('Owner discount authorization could not be verified');
   }
-  return atomic(database, () => {
+  const staged=atomic(database, () => {
     const existing = receipt(database, input.operationId);
     if (existing) return existing.operationId;
+    if (database.prepare('SELECT 1 FROM pending_credit WHERE register_id=?').get(identity.registerId)) throw new Error('Resolve the pending credit sale first');
     if (register(database).registerId !== identity.registerId) throw new Error('Register changed during checkout');
     const shift = openShift(database, identity.registerId);
     if (!shift || shift.id !== input.shiftId) throw new Error('The checkout shift is no longer open');
@@ -164,6 +167,7 @@ export async function commitCash(database: DatabaseSync, input: CashInput,cashie
     if (!catalog) throw new Error('Download the catalog before the first checkout');
     if (catalog.version !== input.catalogVersion) throw new Error('Catalog prices changed. Review the cart before completing the sale');
     const upi = savedUpi(database);
+    if (upi && input.tender==='credit') throw new Error('Finish the existing UPI attempt first');
     if (upi && upi.operationId !== input.operationId) throw new Error('Finish the existing UPI attempt first');
     if (input.tender === 'upi' && upi?.status !== 'paid') throw new Error('Confirm UPI payment before completing the sale');
     if (!input.tender && upi && (!input.fallback || upi.status === 'paid')) {
@@ -202,6 +206,7 @@ export async function commitCash(database: DatabaseSync, input: CashInput,cashie
       ...(discountMinor && input.approval && {approval:input.approval}),
       ...(discountMinor && !input.approval && {policyId:catalog.discountPolicy?.id,pricedAt:at,offerCode}),
       ...(input.tender === 'upi' && { tender: 'upi' as const,cashPortionMinor:upi?.cashPortionMinor }),
+      ...(input.tender === 'credit' && { tender:'credit' as const }),
     };
     if (!isCashReceiptV1(payload)) throw new Error('Check item quantities, discount and cash tendered');
     const {total} = saleTotals(lines,discountMinor);
@@ -210,18 +215,55 @@ export async function commitCash(database: DatabaseSync, input: CashInput,cashie
       version: 1, merchantId: identity.merchantId, branchId: identity.branchId, registerId: identity.registerId,
       operationId: input.operationId, occurredAt: new Date().toISOString(), payload,
     };
-    database.prepare('INSERT INTO cash_receipts (id,register_id,shift_id,total_minor,envelope) VALUES (?, ?, ?, ?, ?)')
-      .run(input.operationId, identity.registerId, shift.id, total, JSON.stringify(envelope));
-    database.prepare('INSERT INTO cash_outbox (id) VALUES (?)').run(input.operationId);
-    database.prepare('DELETE FROM parked_sales WHERE register_id=? AND operation_id=?').run(identity.registerId,input.operationId);
-    for (const line of lines) {
-      const item=bySku.get(line.sku)!;
-      item.onHand=Math.round((item.onHand-line.quantity)*1000)/1000;
+    if (input.tender==='credit') {
+      database.prepare('INSERT INTO pending_credit VALUES (?,?,?)').run(identity.registerId,input.operationId,JSON.stringify(envelope));
+      return envelope;
     }
-    database.prepare("UPDATE register_settings SET value = ? WHERE key = 'catalog-snapshot'").run(JSON.stringify(catalog));
+    saveLocalSale(database,envelope,catalog);
+    database.prepare('INSERT INTO cash_outbox (id) VALUES (?)').run(input.operationId);
     if (upi) clearUpi(database);
     return input.operationId;
   });
+  return typeof staged==='string' ? staged : resolveCredit(database,staged.operationId);
+}
+
+function saveLocalSale(db:DatabaseSync,sale:Envelope,catalog:NonNullable<ReturnType<typeof cachedCatalog>>) {
+  const {operationId,registerId,payload}=sale;
+  db.prepare('INSERT INTO cash_receipts (id,register_id,shift_id,total_minor,envelope) VALUES (?,?,?,?,?)')
+    .run(operationId,registerId,payload.shiftId,saleTotals(payload.lines,payload.discountMinor).total,JSON.stringify(sale));
+  db.prepare('DELETE FROM parked_sales WHERE register_id=? AND operation_id=?').run(registerId,operationId);
+  const items=new Map(catalog.items.map(item=>[item.sku,item]));
+  for (const line of payload.lines) {
+    const item=items.get(line.sku)!;
+    item.onHand=Math.round((item.onHand-line.quantity)*1000)/1000;
+  }
+  db.prepare("UPDATE register_settings SET value=? WHERE key='catalog-snapshot'").run(JSON.stringify(catalog));
+}
+
+let confirmingCredit:Promise<string>|undefined;
+export function resolveCredit(db:DatabaseSync,id:string):Promise<string> {
+  if (confirmingCredit) return confirmingCredit;
+  confirmingCredit=confirmCredit(db,id).finally(()=>{confirmingCredit=undefined;});
+  return confirmingCredit;
+}
+async function confirmCredit(db:DatabaseSync,id:string) {
+  const identity=register(db);
+  const pending=db.prepare('SELECT envelope FROM pending_credit WHERE register_id=? AND id=?').get(identity.registerId,id);
+  if (!pending) throw new Error('Pending credit sale not found');
+  const operation=JSON.parse(String(pending.envelope)) as Envelope;
+  let ack:SyncAcknowledgementV1;
+  try {
+    const res=await post(db,'/v1/devices/cash-sales',{deviceId:identity.deviceId,operation});
+    if (!res.ok) throw new Error();
+    ack=await res.json();
+    if (ack.operationId!==id || ack.version!==1 || !['committed','replayed','rejected'].includes(ack.status)) throw new Error();
+  } catch {throw new Error('Credit sale awaiting confirmation. Reconnect and check the pending sale before handing over goods.');}
+  atomic(db,()=>{
+    if (ack.status!=='rejected') saveLocalSale(db,operation,cachedCatalog(db)!);
+    db.prepare('DELETE FROM pending_credit WHERE register_id=? AND id=?').run(identity.registerId,id);
+  });
+  if (ack.status==='rejected') throw new Error(ack.code==='credit_limit'?'Customer credit limit exceeded':'Credit sale rejected. Review the cart.');
+  return id;
 }
 
 export async function syncCash(database: DatabaseSync, id?: string): Promise<CashState> {

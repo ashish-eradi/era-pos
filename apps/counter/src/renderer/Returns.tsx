@@ -64,7 +64,7 @@ export function Returns({ open, initialId }: { open: boolean; initialId: string 
         <p>Return ID {draft.id}</p>
         <p>{draft.reason}</p>
         {receipt?.crossStore && <p>Sold at {receipt.crossStore.soldAt} · Returned at {receipt.crossStore.returnedAt}</p>}
-        {receipt && <p>{difference < 0 ? 'Refund' : difference > 0 ? 'Collect' : 'Even exchange'} {amount} · {returnTenderLabel(receipt)}</p>}
+        {receipt && <p>{receipt.tender==='credit' ? 'Khata adjustment' : difference < 0 ? 'Refund' : difference > 0 ? 'Collect' : 'Even exchange'} {amount} · {returnTenderLabel(receipt)}</p>}
         {status === 'requested' && <p>Ask the manager to approve this return in the merchant workspace.</p>}
         {(!status || status === 'requested' || status === 'pending_refund') && <>
           <button disabled={busy} onClick={() => void run(async () => setRows(await window.counter.changeReturn(draft.id,'get')))}>Check status</button>

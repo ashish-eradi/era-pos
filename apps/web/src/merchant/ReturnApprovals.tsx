@@ -18,7 +18,7 @@ export function ReturnApprovals({ path, token }: { path: string; token: string }
       <p>Original receipt {item.saleId} · {item.reason}</p>
       <ul>{item.lines.map((line) => <li key={line.sku}>{[line.product,...(line.modifiers ?? []).map(m=>m.name)].join(" · ")} × {line.quantity} · {line.disposition}</li>)}</ul>
       {item.replacement && <p>Replacement {item.replacement.product} × {item.replacement.quantity}</p>}
-      <p>{item.differenceMinor < 0 ? 'Refund' : 'Collect'} {new Intl.NumberFormat(undefined, {
+      <p>{item.tender==='credit' ? 'Khata adjustment' : item.differenceMinor < 0 ? 'Refund' : 'Collect'} {new Intl.NumberFormat(undefined, {
         style: 'currency', currency: item.currency,
       }).format(Math.abs(item.differenceMinor) / 100)} · {returnTenderLabel(item)}</p>
       {['requested','pending_refund'].includes(item.status) && <Action title={item.status === 'requested' ? 'Approve return' : 'Check provider refund'} run={async () => {
