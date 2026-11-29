@@ -36,6 +36,7 @@ const bridge: CounterBridge = {
   syncCash: id => ipcRenderer.invoke('counter:sync-cash',id),
   clearRejected: (id: string) => ipcRenderer.invoke('counter:clear-rejected', id),
   printReceipt: (id,firstPrint) => ipcRenderer.invoke('counter:print-receipt', id,firstPrint),
+  registerInvoice:(id,details)=>ipcRenderer.invoke('counter:register-invoice',id,details),
   returns: () => ipcRenderer.invoke('counter:returns'),
   changeReturn: (id, action, draft) => ipcRenderer.invoke('counter:change-return', id, action, draft),
   printReturn: (id) => ipcRenderer.invoke('counter:print-return', id),

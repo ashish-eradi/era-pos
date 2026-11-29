@@ -1,4 +1,5 @@
 import { SendReceipt } from './SendReceipt';
+import { RegisterInvoice } from './RegisterInvoice';
 import { SaleReceipt } from '../SaleReceipt';
 import { Returns } from './Returns';
 import { QRCodeSVG } from 'qrcode.react';
@@ -57,6 +58,16 @@ export function Checkout({ page, navigate, catalog, reloadCatalog }: { page: str
     return () => window.clearTimeout(timeout);
   }, [notice]);
   const latestReceipt = state?.receipts.find(sale => sale.operationId === lastReceipt);
+  function registrationForm(sale:CashState['receipts'][number]) {
+    if (!catalog?.eInvoiceEnabled || !sale.payload.buyer?.gstin || sale.registration) return null;
+    if (sale.status!=='synced') return <p>Sync this receipt to register its e-invoice.</p>;
+    return <RegisterInvoice key={sale.operationId} busy={busy} issue={details=>void run(async()=>{
+      const updated=await window.counter.registerInvoice(sale.operationId,details);
+      setState(updated);
+      const stamp=updated.receipts.find(row=>row.operationId===sale.operationId)?.registration;
+      setNotice(details.road && !stamp?.ewayNumber ? 'IRN registered. Check the outstanding e-way bill in ClearTax.' : 'E-invoice registered.');
+    })}/>;
+  }
   const pending = state?.pending ?? 0;
   useEffect(() => window.counter.onShiftChanged(() => {
     setCart({}); setOptions({}); setCustomer(''); setCashPart(''); setBuyerDetails(blankBuyer); setDestination(''); setDiscount(false); showClose(false); setOperationId(crypto.randomUUID());
@@ -340,7 +351,7 @@ export function Checkout({ page, navigate, catalog, reloadCatalog }: { page: str
             {lines.some(line=>line.gst) && <details open={totals.total>=5000000 || undefined}><summary>Buyer details{totals.total>=5000000 ? ' (required)' : ''}</summary>
               {(['name','address','gstin','deliveryAddress'] as const).map(key=><label key={key}>{{name:'Buyer name',address:'Billing address',gstin:'Buyer GSTIN (if registered)',deliveryAddress:'Delivery address (if different)'}[key]}
                 <input disabled={!!payment} maxLength={key==='name'?120:key==='gstin'?15:400} value={buyer?.[key] ?? ''} onChange={e=>setBuyerDetails({...buyerDetails,[key]:key==='gstin'?e.target.value.toUpperCase():e.target.value})}/></label>)}</details>}
-            <dl className="totals-list"><dt>Before tax and discount</dt><dd>{money(totals.total-totals.tax+discountMinor)}</dd><dt>Tax</dt><dd>{money(totals.tax)}</dd><dt>Discount</dt><dd>{money(discountMinor)}</dd></dl>
+            <dl className="totals-list"><dt>Before tax and discount</dt><dd>{money(totals.total-totals.tax+discountMinor)}</dd><dt>Tax</dt><dd>{money(totals.tax-totals.cess)}</dd>{totals.cess>0 && <><dt>Cess</dt><dd>{money(totals.cess)}</dd></>}<dt>Discount</dt><dd>{money(discountMinor)}</dd></dl>
             {totals.savings>0 && <p>You saved {money(totals.savings)}</p>}
             <p className="total">Amount due <strong>{money(totals.total)}</strong></p>
             {!payment && <><button type="button" aria-expanded={discount} onClick={()=>{setDiscount(!discount);setCoupon('');setReduction('');}}>{discount ? 'Cancel discount' : 'Request discount'}</button>
@@ -396,7 +407,7 @@ export function Checkout({ page, navigate, catalog, reloadCatalog }: { page: str
         Sync sales
       </button>
       </div>
-      {page === 'Sell' && lastReceipt && <>{latestReceipt && <><SaleReceipt sale={latestReceipt}/><SendReceipt key={lastReceipt} id={lastReceipt}/></>}<button disabled={busy} onClick={() => void run(() => window.counter.printReceipt(lastReceipt,true))}>Print receipt</button><button onClick={() => {setLastReceipt('');setNotice('');searchInput.current?.focus();}}>Next sale</button></>}
+      {page === 'Sell' && lastReceipt && <>{latestReceipt && <><SaleReceipt sale={latestReceipt}/>{registrationForm(latestReceipt)}<SendReceipt key={lastReceipt} id={lastReceipt}/></>}<button disabled={busy} onClick={() => void run(() => window.counter.printReceipt(lastReceipt,true))}>Print receipt</button><button onClick={() => {setLastReceipt('');setNotice('');searchInput.current?.focus();}}>Next sale</button></>}
       <div className="panel" hidden={page !== 'Receipts'}>
       {!state.receipts.length && <p className="empty-state">No saved receipts yet.</p>}
       {state.receipts.length > 0 && <><h3>Recent receipts</h3><ul>{state.receipts.map((sale) => <li key={sale.operationId}>
@@ -406,7 +417,7 @@ export function Checkout({ page, navigate, catalog, reloadCatalog }: { page: str
         </button>
         {state.shift && <button onClick={() => {setReturnId(sale.operationId); navigate("Returns");}}>Start return</button>}
         <details><summary>Receipt details</summary>
-          <SaleReceipt sale={sale}/><SendReceipt id={sale.operationId}/>
+          <SaleReceipt sale={sale}/>{registrationForm(sale)}<SendReceipt id={sale.operationId}/>
         </details>
       </li>)}</ul></>}
       <form onSubmit={(event) => {

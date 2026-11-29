@@ -10,6 +10,7 @@ import { activate, pairing } from './pairing';
 import { cachedCatalog, refreshCatalog } from './catalog';
 import { cashState, clearRejected, closeShift, commitCash, parkSale, resumeSale, receiptToPrint, sendReceipt, startShift, syncCash } from './cash';
 import { printReceipt, printReturn } from './print';
+import { registerInvoice } from './cash';
 import { counterReturn, localReturns } from './returns';
 import type { ReturnRequest } from '@era/contracts';
 import { reportHeartbeat } from './heartbeat';
@@ -146,6 +147,11 @@ async function start(): Promise<void> {
     return printReceipt(recoveredReceipt(storage,register,id));
   });
   ipcMain.handle('counter:cash-state', (event) => { counterOnly(event); return cashState(storage); });
+  ipcMain.handle('counter:register-invoice',(event,id:string,details:import('@era/contracts').RegistrationDetails)=>{
+    counterOnly(event);
+    access.require();
+    return registerInvoice(storage,id,details);
+  });
   ipcMain.handle('counter:park-sale',(event,id: string,lines: CashInput['lines'],customerCode?: string) => { counterOnly(event); return parkSale(storage,id,lines,customerCode); });
   ipcMain.handle('counter:resume-sale',(event,id: string) => { counterOnly(event); return resumeSale(storage,id); });
   ipcMain.handle('counter:clear-rejected', (event, id: string) => {
@@ -187,7 +193,7 @@ async function start(): Promise<void> {
       if (!/^\+[1-9]\d{6,14}$/.test(recipient)) throw new Error('Use an international mobile number');
       const sale=receiptToPrint(storage,id);
       const url=new URL('https://wa.me/'+recipient.slice(1));
-      url.searchParams.set('text',receiptText(sale.payload,id,new Date(sale.occurredAt),sale.registerId));
+      url.searchParams.set('text',receiptText(sale.payload,id,new Date(sale.occurredAt),sale.registerId,sale.registration));
       return shell.openExternal(url.href);
     }
     return sendReceipt(storage,id,channel,recipient);

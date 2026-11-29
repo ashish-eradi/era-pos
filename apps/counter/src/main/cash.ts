@@ -47,13 +47,13 @@ export function cashState(database: DatabaseSync): CashState {
   if (!identity) return { receipts: [], queue: [], parked: [], pending: 0, rejected: 0 };
   const shift = openShift(database, identity.registerId);
   const receipts = database.prepare(`
-    SELECT r.envelope, COALESCE(o.status, CASE WHEN r.rejection_reason IS NULL THEN 'synced' ELSE 'rejection reviewed' END) AS sync_status FROM cash_receipts r
+    SELECT r.registration,r.envelope, COALESCE(o.status, CASE WHEN r.rejection_reason IS NULL THEN 'synced' ELSE 'rejection reviewed' END) AS sync_status FROM cash_receipts r
     LEFT JOIN cash_outbox o ON o.id = r.id WHERE r.register_id = ? ORDER BY r.rowid DESC LIMIT 50
   `).all(identity.registerId).map((row) => {
     const operation = JSON.parse(String(row.envelope)) as Envelope;
     const { approval: _approval, ...display } = operation.payload;
     void _approval;
-    return { ...operation, payload: display, status: String(row.sync_status) };
+    return { ...operation, payload: display, status: String(row.sync_status),registration:row.registration ? JSON.parse(String(row.registration)) : undefined };
   });
   const counts = database.prepare(`
     SELECT status, count(*) AS count FROM cash_outbox o JOIN cash_receipts r ON r.id = o.id
@@ -134,9 +134,9 @@ export function closeShift(database: DatabaseSync, amount: number,cashierId?:str
   });
 }
 
-async function post(database: DatabaseSync, path: string, body: object) {
+async function post(database: DatabaseSync, path: string, body: object,timeout=10000) {
   return fetch(apiUrl(path), {
-    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10_000),
+    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(timeout),
     headers: { 'content-type': 'application/json', authorization: `Bearer ${catalogCredential(database)}` },
     body: JSON.stringify(body),
   });
@@ -263,8 +263,19 @@ export async function sendReceipt(db:DatabaseSync,id:string,channel:'sms'|'email
     throw new Error(body.message || 'Could not send receipt');
   }
 }
-export function receiptToPrint(database: DatabaseSync, id: string): Envelope {
+export async function registerInvoice(db:DatabaseSync,id:string,details:import('@era/contracts').RegistrationDetails) {
+  const identity=register(db);
+  receiptToPrint(db,id);
+  const response=await post(db,'/v1/devices/register-invoice',{deviceId:identity.deviceId,id,details},20000);
+  const body=await response.json();
+  if (!response.ok) throw new Error(body.message || 'Registration failed');
+  db.prepare('UPDATE cash_receipts SET registration=? WHERE register_id=? AND id=?').run(JSON.stringify(body),identity.registerId,id);
+  return cashState(db);
+}
+
+export function receiptToPrint(database: DatabaseSync, id: string): Envelope & {registration?:import('@era/contracts').InvoiceRegistration} {
   const operation = receipt(database, id);
   if (!operation) throw new Error('Receipt was not found on this register');
-  return operation;
+  const stamp=database.prepare('SELECT registration FROM cash_receipts WHERE register_id=? AND id=?').get(operation.registerId,id);
+  return {...operation,registration:stamp?.registration ? JSON.parse(String(stamp.registration)) : undefined};
 }
