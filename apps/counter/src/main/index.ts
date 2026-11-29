@@ -10,7 +10,7 @@ import { activate, pairing } from './pairing';
 import { cachedCatalog, refreshCatalog } from './catalog';
 import { cashState, clearRejected, closeShift, commitCash, parkSale, resumeSale, receiptToPrint, sendReceipt, startShift, syncCash } from './cash';
 import { printReceipt, printReturn } from './print';
-import { registerInvoice } from './cash';
+import { registerInvoice,resolveCredit } from './cash';
 import { counterReturn, localReturns } from './returns';
 import type { ReturnRequest } from '@era/contracts';
 import { reportHeartbeat } from './heartbeat';
@@ -164,6 +164,7 @@ async function start(): Promise<void> {
     const result = closeShift(storage, amount, access.require().id);
     access.lock();
     return { ...result, state: cashState(storage) }; });
+  ipcMain.handle('counter:resolve-credit',(event,id:string)=>{counterOnly(event);access.require();return resolveCredit(storage,id);});
   ipcMain.handle('counter:cash-sale', (event, input: CashInput) => { counterOnly(event); return commitCash(storage, input,access.require()); });
   ipcMain.handle('counter:upi', (event, input?: CashInput) => { counterOnly(event); return upi(storage, input); });
   let syncing: ReturnType<typeof syncCash> | undefined;
@@ -201,7 +202,7 @@ async function start(): Promise<void> {
   ipcMain.handle('counter:print-receipt', (event, id: string,firstPrint?:boolean) => {
     counterOnly(event);
     const sale=receiptToPrint(storage,id);
-    const drawer=firstPrint===true && (sale.payload.tender!=='upi' || !!sale.payload.cashPortionMinor) && !!process.env.ERA_PRINTER_HOST &&
+    const drawer=firstPrint===true && (!sale.payload.tender || !!sale.payload.cashPortionMinor) && !!process.env.ERA_PRINTER_HOST &&
       process.env.ERA_PRINTER_DRAWER==='1' && !!storage.prepare("INSERT OR IGNORE INTO register_settings VALUES (?, '1')").run('drawer-'+id).changes;
     return printReceipt(sale,drawer);
   });

@@ -5,6 +5,7 @@ export type TallyReport = {
   date: string; currency: string;
   sales: Entry<CashReceiptV1 & { totalMinor: number }>[];
   returns: Entry<ReturnReceipt>[];
+  khataPayments?:Array<{id:string;reference:string;amount_minor:string}>;
 };
 
 type Posting = [ledger: string, minor: number];
@@ -15,7 +16,7 @@ function xml(value: string) {
 export function tallyExport(report: TallyReport) {
   if (report.currency !== 'INR') throw new Error('Tally export requires an INR branch');
   const vouchers: string[] = [];
-  function voucher(type: 'Sales' | 'Credit Note', id: string, reference: string, postings: Posting[]) {
+  function voucher(type: 'Sales' | 'Credit Note' | 'Receipt', id: string, reference: string, postings: Posting[]) {
     if (postings.some(([,amount]) => !Number.isSafeInteger(amount)) ||
         postings.reduce((sum,[,amount]) => sum + amount,0) !== 0) throw new Error('Receipt postings do not balance');
     const entries = postings.filter(([,amount]) => amount !== 0).map(([ledger,amount]) => {
@@ -31,9 +32,9 @@ ${entries.join('\n')}</VOUCHER></TALLYMESSAGE>`);
   }
   for (const {id,register_id,receipt} of report.sales) {
     const {total,tax,cess} = saleTotals(receipt.lines,receipt.discountMinor);
-    const cash = receipt.tender === 'upi' ? receipt.cashPortionMinor ?? 0 : receipt.totalMinor;
+    const cash = receipt.tender ? receipt.cashPortionMinor ?? 0 : receipt.totalMinor;
     voucher('Sales',`ERA-S-${register_id}-${id}`,receipt.invoiceNumber ?? id,[
-      ['Cash',-cash],['ERA UPI Clearing',cash-receipt.totalMinor],['ERA Sales',total-tax],['ERA Output GST',tax-cess],['ERA Output Cess',cess],
+      ['Cash',-cash],[receipt.tender==='credit'?'ERA Khata Receivable':'ERA UPI Clearing',cash-receipt.totalMinor],['ERA Sales',total-tax],['ERA Output GST',tax-cess],['ERA Output Cess',cess],
     ]);
   }
   for (const {id,register_id,receipt} of report.returns) {
@@ -43,15 +44,19 @@ ${entries.join('\n')}</VOUCHER></TALLYMESSAGE>`);
     const cess = receipt.lines.reduce((sum,line)=>sum+(line.cessMinor ?? 0),0);
     const applied = Math.min(credit,replacement.total);
     const refund = Math.max(0,-receipt.differenceMinor);
-    const cash = receipt.tender === 'upi' ? receipt.cashRefundMinor ?? 0 : refund;
+    const cash = receipt.tender === 'cash' ? refund : receipt.cashRefundMinor ?? 0;
     voucher('Credit Note',`ERA-R-${register_id}-${id}`,receipt.saleId,[
-      ['Cash',cash],['ERA UPI Clearing',refund-cash],['ERA Exchange Clearing',applied],
+      ['Cash',cash],[receipt.tender==='credit'?'ERA Khata Receivable':'ERA UPI Clearing',refund-cash],['ERA Exchange Clearing',applied],
       ['ERA Sales',tax-credit],['ERA Output GST',cess-tax],['ERA Output Cess',-cess],
     ]);
     if (receipt.replacement) voucher('Sales',`ERA-X-${register_id}-${id}`,receipt.saleId,[
-      ['ERA Exchange Clearing',-applied],['Cash',-Math.max(0,receipt.differenceMinor)],
+      ['ERA Exchange Clearing',-applied],[receipt.tender==='credit'?'ERA Khata Receivable':'Cash',-Math.max(0,receipt.differenceMinor)],
       ['ERA Sales',replacement.total-replacement.tax],['ERA Output GST',replacement.tax-replacement.cess],['ERA Output Cess',replacement.cess],
     ]);
+  }
+  for (const payment of report.khataPayments ?? []) {
+    const amount=Number(payment.amount_minor);
+    voucher('Receipt','ERA-K-'+payment.id,payment.reference,[['ERA Khata Collections',-amount],['ERA Khata Receivable',amount]]);
   }
   return `<?xml version="1.0" encoding="UTF-8"?>
 <ENVELOPE><HEADER><VERSION>1</VERSION><TALLYREQUEST>Import</TALLYREQUEST><TYPE>Data</TYPE><ID>Vouchers</ID></HEADER>

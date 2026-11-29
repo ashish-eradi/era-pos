@@ -1,3 +1,4 @@
+import { postKhata } from '../merchant/khata';
 import { randomUUID } from 'node:crypto';
 import { BadRequestException, Body, ConflictException, Controller, Get, Headers, Inject, NotFoundException, Param, Post } from '@nestjs/common';
 import { cashAmount, validQuantity, saleTotals } from '@era/contracts';
@@ -164,7 +165,7 @@ export class ReturnsController {
       const differenceMinor = (replacement ? saleTotals([replacement],0).total : 0) - creditMinor;
       const cashRefundMinor=await cashRefund(client,[merchant,source.register_id,saleId],source.receipt,differenceMinor);
       const receipt: ReturnReceipt = { crossStore,cashRefundMinor,id, saleId, reason, currency: source.receipt.currency, lines, replacement, creditMinor, differenceMinor,
-        tender: differenceMinor < 0 && cashRefundMinor !== -differenceMinor ? source.receipt.tender ?? 'cash' : 'cash', status: 'requested' };
+        tender: source.receipt.tender==='credit' ? 'credit' : differenceMinor < 0 && cashRefundMinor !== -differenceMinor ? source.receipt.tender ?? 'cash' : 'cash', status: 'requested' };
       const created = await client.query(`
         INSERT INTO sale_returns (merchant_id,branch_id,id,register_id,shift_id,sale_register_id,sale_id,digest,reason,receipt)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT (merchant_id,id) DO NOTHING
@@ -214,6 +215,12 @@ export class ReturnsController {
         if (lines.some((line, index) => line.creditMinor !== row.receipt.lines[index].creditMinor ||
           (line.cessMinor ?? 0) !== (row.receipt.lines[index].cessMinor ?? 0) || line.taxMinor !== row.receipt.lines[index].taxMinor)) throw new ConflictException('Credit changed. Cancel and request a new quote');
         await client.query('UPDATE sale_returns SET approved_by = $3 WHERE merchant_id = $1 AND id = $2', [merchant,id,actor]);
+        if (row.receipt.tender==='credit') {
+          const account=[merchant,row.receipt.crossStore?.saleBranchId ?? branch,sale.rows[0].receipt.customerCode!];
+          if (row.receipt.differenceMinor && !await postKhata(client,account,'return',id,row.receipt.differenceMinor))
+            throw new ConflictException('Exchange exceeds the customer credit limit');
+          return {receipt:await finalize(client,merchant,branch,row,'complete')};
+        }
         if (row.receipt.tender === 'cash') return { receipt: await finalize(client,merchant,branch,row,'complete') };
       }
       const amount = -row.receipt.differenceMinor-(row.receipt.cashRefundMinor ?? 0);

@@ -1,4 +1,5 @@
 import { parseInput, saleInput } from '../onboarding/device-input';
+import { postKhata } from '../merchant/khata';
 import { randomUUID } from 'node:crypto';
 import {
   BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Headers, Inject, NotFoundException, Param, Post, Query,
@@ -67,7 +68,7 @@ export class CashController {
     const operationId = uuid(operation.operationId, 'operation ID');
     const credential = bearer(authorization);
     const receipt = operation.payload;
-    const fail = (code: 'invalid_operation' | 'operation_conflict' | 'register_forbidden'): SyncAcknowledgementV1 =>
+    const fail = (code: 'invalid_operation' | 'operation_conflict' | 'register_forbidden' | 'credit_limit'): SyncAcknowledgementV1 =>
       ({ version: 1, operationId, status: 'rejected', code });
     const occurredAt = operation.occurredAt;
     if (operation.version !== 1 || typeof occurredAt !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(occurredAt) ||
@@ -146,6 +147,7 @@ export class CashController {
         `, [...key, digest(receipt.approval!), receipt.discountMinor]);
         if (!approval.rowCount) return fail('invalid_operation');
       }
+      if (receipt.tender==='credit' && !await postKhata(client,[merchant,branch,receipt.customerCode!],'sale',register+'/'+operationId,saved.totalMinor)) return fail('credit_limit');
       const inserted = await client.query<{ committed_at: Date }>(`
         INSERT INTO cash_sales (merchant_id, branch_id, register_id, operation_id, occurred_at, digest, receipt)
         VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING committed_at

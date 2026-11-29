@@ -291,6 +291,27 @@ export async function checkOnboarding(port, connectionString) {
       saleId:weighed.operationId,reason:'Partial weight',lines:[{sku:'RICE',quantity:0.05,disposition:'sellable'}]});
     assert.equal(partial.creditMinor,50);
     const policyPath=merchant+'/discount-policy';
+    const account=customers+'/MEMBER-01/khata';
+    await call(account,otherOwner.token,401);
+    const creditSale={...weighed,operationId:randomUUID(),payload:{...weighed.payload,tender:'credit',customerCode:'MEMBER-01',tenderedMinor:0}};
+    const charge=operation=>call('devices/cash-sales',freshProof,201,{deviceId,operation});
+    assert.equal((await charge(creditSale)).code,'credit_limit');
+    await call(account,owner.token,201,{kind:'limit',amountMinor:125});
+    assert.equal((await charge(creditSale)).status,'committed');
+    assert.equal((await charge(creditSale)).status,'replayed');
+    assert.equal((await charge({...creditSale,operationId:randomUUID()})).code,'credit_limit');
+    const payment={kind:'payment',amountMinor:100,note:'UTR-42'};
+    await Promise.all([call(account,owner.token,201,payment),call(account,owner.token,201,payment)]);
+    await call(account,owner.token,409,{...payment,amountMinor:50});
+    await call(account,owner.token,409,{...payment,note:'EXCESS'});
+    const creditReturn=await call('devices/returns',freshProof,201,{deviceId,id:randomUUID(),action:'create',shiftId:creditSale.payload.shiftId,
+      saleId:creditSale.operationId,reason:'Returned goods',lines:[{sku:'RICE',quantity:0.125,disposition:'sellable'}]});
+    assert.equal(creditReturn.tender,'credit');
+    await call(branchPath+'/returns/'+creditReturn.id+'/approve',owner.token,201,{});
+    await call(branchPath+'/returns/'+creditReturn.id+'/approve',owner.token,201,{});
+    const ledger=await call(account,owner.token,200);
+    assert.equal(Number(ledger.balanceMinor),-100);
+    assert.deepEqual(ledger.entries.map(row=>row.kind),['return','payment','sale']);
     const discountPolicy={cap:{kind:'percent',value:4},offers:[]};
     await call(policyPath,staff.token,403,discountPolicy);
     await call(policyPath,owner.token,201,discountPolicy);
@@ -377,7 +398,7 @@ export async function checkOnboarding(port, connectionString) {
       const { rows } = await db.query('SELECT merchant_id FROM trials WHERE operator_id = ANY($1)', [operators]);
       const merchants = rows.map(({ merchant_id }) => merchant_id);
       await db.query('BEGIN');
-      for (const table of ['discount_policies',
+      for (const table of ['customer_ledger','discount_policies',
         'support_events', 'support_grants', 'support_tickets', 'register_health',
         'sale_returns', 'shift_closes', 'cash_sales', 'cash_discount_approvals',
         'stock_movements', 'catalog_imports', 'branch_catalog', 'customers',

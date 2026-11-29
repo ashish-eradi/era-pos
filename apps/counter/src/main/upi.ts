@@ -26,6 +26,7 @@ export async function upi(database: DatabaseSync, input?: CashInput): Promise<Up
   const scope = pairing(database);
   const catalog = cachedCatalog(database);
   if (!scope || catalog?.currency !== 'INR') throw new Error('UPI requires a paired India register and catalog');
+  if (database.prepare('SELECT 1 FROM pending_credit WHERE register_id=?').get(scope.registerId)) throw new Error('Resolve the pending credit sale first');
   let checkout = savedUpi(database);
   const firstRequest = !checkout && !!input;
   if (input) {

@@ -22,7 +22,7 @@ export type ReturnReceipt = {
   cashRefundMinor?:number;
   creditMinor: number;
   differenceMinor: number;
-  tender: 'cash' | 'upi';
+  tender: 'cash' | 'upi' | 'credit';
   completedAt?: string;
 };
 

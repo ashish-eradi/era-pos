@@ -20,9 +20,9 @@ export async function refreshCatalog(database: DatabaseSync): Promise<CatalogSna
   const token = catalogCredential(database);
   const checkoutState = () => database.prepare(`
     SELECT COALESCE(max(rowid), 0) AS last,
-      EXISTS (SELECT 1 FROM cash_outbox o JOIN cash_receipts r ON r.id = o.id WHERE r.register_id = ?) AS queued
+      (EXISTS (SELECT 1 FROM pending_credit WHERE register_id=?) OR EXISTS (SELECT 1 FROM cash_outbox o JOIN cash_receipts r ON r.id = o.id WHERE r.register_id = ?)) AS queued
     FROM cash_receipts WHERE register_id = ?
-  `).get(identity.registerId, identity.registerId);
+  `).get(identity.registerId, identity.registerId, identity.registerId);
   const before = checkoutState();
   if (before?.queued) throw new Error('Sync or resolve saved sales before downloading the catalog');
   const hasUpi = () => database.prepare("SELECT 1 FROM register_settings WHERE key = 'upi-checkout'").get();

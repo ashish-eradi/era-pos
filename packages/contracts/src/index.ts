@@ -76,7 +76,7 @@ export type SyncAcknowledgementV1 = {
   operationId: string;
 } & (
   | { status: 'committed' | 'replayed'; committedAt: string }
-  | { status: 'rejected'; code: 'invalid_operation' | 'operation_conflict' | 'register_forbidden' }
+  | { status: 'rejected'; code: 'invalid_operation' | 'operation_conflict' | 'register_forbidden' | 'credit_limit' }
   | { status: 'retry'; code: 'temporarily_unavailable' }
 );
 export type { ReturnReceipt, ReturnRequest, ReturnSelection } from './returns';

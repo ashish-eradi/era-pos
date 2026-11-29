@@ -32,6 +32,7 @@ const bridge: CounterBridge = {
   resumeSale: id => ipcRenderer.invoke('counter:resume-sale',id),
   openShift: (amount) => ipcRenderer.invoke('counter:open-shift', amount),
   closeShift: (amount) => ipcRenderer.invoke('counter:close-shift', amount),
+  resolveCredit:id=>ipcRenderer.invoke('counter:resolve-credit',id),
   cashSale: (input) => ipcRenderer.invoke('counter:cash-sale', input),
   syncCash: id => ipcRenderer.invoke('counter:sync-cash',id),
   clearRejected: (id: string) => ipcRenderer.invoke('counter:clear-rejected', id),

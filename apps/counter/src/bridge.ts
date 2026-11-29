@@ -4,7 +4,7 @@ export type CashInput = {
   operationId: string; shiftId: string; catalogVersion: string; lines: Array<{ sku: string; quantity: number; modifierNames?: string[] }>;
   offerCode?:string;
   discountMinor: number; tenderedMinor: number; approval?: string;
-  tender?: 'upi';
+  tender?: 'upi'|'credit';
   fallback?: boolean;
   cashPortionMinor?:number;
   placeOfSupply?:string;
@@ -25,6 +25,7 @@ export type CashState = {
   queue: Array<{ id: string; status: string; attempts: number; attemptedAt: string | null; error: string }>;
   shift?: { id: string; openedAt: string };
   receipts: Array<SyncRequestV1<CashReceiptV1> & { status: string; registration?:import('@era/contracts').InvoiceRegistration }>;
+  pendingCredit?:string;
   pending: number;
   rejected: number;
   upi?: UpiCheckout;
@@ -37,7 +38,7 @@ export type RecoveredReceipt = {
   id: string; registerId: string; occurredAt: string; currency: CashReceiptV1['currency']; lines: CashLineV1[];
 };
 
-export type CustomerSale = { currency:'INR'|'USD'; lines:{product:string;quantity:number;amount:number}[]; total:number; completed:boolean };
+export type CustomerSale = { currency:'INR'|'USD'; lines:{product:string;quantity:number;amount:number}[]; total:number; credit?:boolean; completed:boolean };
 export type Cashier = { id:string; name:string };
 export type CashierAccess = { staff:Cashier[]; active?:Cashier };
 export interface CounterBridge {
@@ -64,6 +65,7 @@ export interface CounterBridge {
   resumeSale(id: string): Promise<CashInput['lines']>;
   openShift(amount: number): Promise<CashState>;
   closeShift(amount: number): Promise<{ expected: number; variance: number; state: CashState }>;
+  resolveCredit(id:string):Promise<string>;
   cashSale(input: CashInput): Promise<string>;
   syncCash(id?: string): Promise<CashState>;
   clearRejected(id: string): Promise<CashState>;

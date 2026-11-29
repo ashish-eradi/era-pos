@@ -53,7 +53,7 @@ export class ClosesController {
         return { id, replayed: true };
       }
       const { rows } = await client.query<{ receipts: number; sales: string; adjustments: string; pending: boolean }>(`
-        SELECT count(*)::int AS receipts,COALESCE(sum(CASE WHEN receipt->>'tender'='upi' THEN coalesce((receipt->>'cashPortionMinor')::bigint,0)
+        SELECT count(*)::int AS receipts,COALESCE(sum(CASE WHEN receipt->>'tender'='credit' THEN 0 WHEN receipt->>'tender'='upi' THEN coalesce((receipt->>'cashPortionMinor')::bigint,0)
           ELSE (receipt->>'totalMinor')::bigint END),0) AS sales,
           (SELECT COALESCE(sum(CASE WHEN receipt->>'tender'='cash' THEN (receipt->>'differenceMinor')::bigint ELSE -coalesce((receipt->>'cashRefundMinor')::bigint,0) END),0) FROM sale_returns
            WHERE merchant_id = $1 AND register_id = $2 AND shift_id = $3
@@ -172,6 +172,10 @@ export class ClosesController {
           (s.occurred_at >= day.start AND s.occurred_at < day.finish) OR (p.imported_at >= day.start AND p.imported_at < day.finish)
         ) ORDER BY p.imported_at,p.reference,a.payment_id
       `, scope);
+      const khataPayments=await client.query(`${dates}
+        SELECT md5(jsonb_build_array(merchant_id,branch_id,code,reference)::text) AS id,code,reference,-amount_minor AS amount_minor,recorded_at
+        FROM customer_ledger CROSS JOIN day WHERE merchant_id=$1 AND branch_id=$2 AND kind='payment'
+        AND recorded_at>=day.start AND recorded_at<day.finish ORDER BY recorded_at,code,reference`,scope);
       const providerRefunds = await client.query(`${dates}
         SELECT f.id,f.register_id,f.operation_id AS sale_id,a.payment_id,f.amount_minor,f.provider_id,f.status,
           f.requested_at,f.resolved_at,(r.id IS NOT NULL) AS receipt_linked
@@ -195,7 +199,7 @@ export class ClosesController {
       return {
         currency: store.country_code === 'IN' ? 'INR' : 'USD', date: day, provisional: health.rows.some((row) => row.provisional),
         grossMinor: grossMinor.toString(), netMinor: (grossMinor + returnNet).toString(),
-        registers: health.rows, sales: sales.rows, returns: returns.rows, shifts: shifts.rows, settlements: settlements.rows, providerRefunds: providerRefunds.rows,
+        khataPayments:khataPayments.rows, registers: health.rows, sales: sales.rows, returns: returns.rows, shifts: shifts.rows, settlements: settlements.rows, providerRefunds: providerRefunds.rows,
       };
     });
   }
