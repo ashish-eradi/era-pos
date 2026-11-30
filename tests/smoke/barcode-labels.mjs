@@ -3,8 +3,8 @@ import { BrowserWindow } from 'electron';
 import { BinaryBitmap, HybridBinarizer, RGBLuminanceSource, MultiFormatReader } from '@zxing/library';
 
 export async function checkBarcodeLabels(run,waitFor,codes) {
-  await waitFor("[...document.querySelectorAll('summary')].some(s=>s.textContent==='Print barcode labels')");
-  await run("[...document.querySelectorAll('summary')].find(s=>s.textContent==='Print barcode labels').click()");
+  await waitFor("[...document.querySelectorAll('button')].some(b=>b.textContent==='Print barcode labels')");
+  await run("[...document.querySelectorAll('button')].find(b=>b.textContent==='Print barcode labels').click()");
   await waitFor("!!document.querySelector('[aria-label=\"Label copies for COFFEE\"]')");
   await run(`const setCopies=(sku,n)=>{
     const field=document.querySelector('[aria-label="Label copies for '+sku+'"]');
@@ -51,5 +51,5 @@ export async function checkBarcodeLabels(run,waitFor,codes) {
     assert.ok(wideBox && Math.abs(Number(wideBox[1])-70*72/25.4)<1 && Math.abs(Number(wideBox[2])-40*72/25.4)<1);
     assert.equal(widePdf.match(/\/Type\s*\/Page\b/g)?.length,3);
   } finally { page.destroy(); }
-  await run("[...document.querySelectorAll('summary')].find(s=>s.textContent==='Print barcode labels').click()");
+  await run("[...document.querySelectorAll('button')].find(b=>b.textContent==='Print barcode labels').click()");
 }

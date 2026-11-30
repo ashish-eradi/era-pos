@@ -205,7 +205,9 @@ async function main() {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(search,'f');
       search.dispatchEvent(new Event('input',{bubbles:true}));`);
     await waitFor("document.querySelectorAll('.desk tbody tr').length===1 && document.querySelector('.desk tbody').textContent.includes('COFFEE')");
-    await run("const addOption=[...document.querySelectorAll('tbody button')].find(b=>b.textContent==='Add modifier');addOption.closest('details').open=true;addOption.click()");
+    await run("const modToggle=[...document.querySelectorAll('tbody button')].find(b=>b.textContent.startsWith('Item modifiers'));modToggle.click()");
+    await waitFor("[...document.querySelectorAll('tbody button')].some(b=>b.textContent==='Add modifier')");
+    await run("[...document.querySelectorAll('tbody button')].find(b=>b.textContent==='Add modifier').click()");
     await waitFor("!!document.querySelector('input[name=modifierName]')");
     assert.equal(await run("document.querySelector('input[name=price]').value"),'49.95');
     assert.equal(await run("const price=document.querySelector('input[name=price]');price.value='49.955';price.checkValidity()"),false);
@@ -230,8 +232,8 @@ async function main() {
     await run("[...document.querySelectorAll('button')].find(b=>b.textContent==='Add customer').click()");
     await run(`const form=document.querySelector('dialog[open] input[name=code]').form;
       form.elements.code.value='C-1';form.elements.name.value='Test shopper';form.requestSubmit();`);
-    await waitFor("document.body.innerText.includes('Purchase history') && document.querySelector('.desk section details:last-child summary')");
-    await run("document.querySelector('.desk section details:last-child summary').click()");
+    await waitFor("document.body.innerText.includes('Purchase history') && [...document.querySelectorAll('button')].some(b=>b.textContent.includes('View items'))");
+    await run("[...document.querySelectorAll('button')].find(b=>b.textContent.includes('View items')).click()");
     await waitFor("document.body.innerText.includes('linked-sale') && document.body.innerText.includes('Tea')");
     await waitFor("!!document.querySelector('input[name=payment]')");
     await run("const f=document.querySelector('input[name=payment]').form;f.elements.payment.value='10';f.elements.reference.value='BANK-17';f.requestSubmit()");
