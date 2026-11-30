@@ -57,6 +57,7 @@ export function Checkout({
   const [close, showClose] = useState(false);
   const [returnId, setReturnId] = useState('');
   const [lastReceipt, setLastReceipt] = useState('');
+  const [selectedReceiptId, setSelectedReceiptId] = useState('');
 
   useEffect(() => {
     void window.counter
@@ -1064,40 +1065,101 @@ export function Checkout({
 
       {state && (
         <>
-          <div className="panel" hidden={page !== 'Register'}>
-            <button onClick={() => void run(() => window.counter.openCustomerDisplay())}>Open customer display</button>
-            <h3>Sync queue</h3>
-            <p>{state.pending} pending &middot; {state.rejected} need review</p>
-            <ul>
-              {state.queue.map((entry) => (
-                <li key={entry.id}>
-                  {entry.id} &middot; <span className="status-pill" data-state={entry.status}>{entry.status}</span> &middot; {entry.attempts} sync attempts{' '}
-                  {entry.attemptedAt && new Date(entry.attemptedAt).toLocaleString()} {entry.error}
-                  <button
-                    disabled={busy}
-                    onClick={() =>
-                      void run(async () => {
-                        try {
-                          await window.counter.syncCash(entry.id);
-                        } finally {
-                          setState(await window.counter.cashState());
-                        }
-                      })
-                    }
-                  >
-                    Retry now
-                  </button>
-                  {entry.status === 'rejected' && (
-                    <button disabled={busy} onClick={() => void run(async () => setState(await window.counter.clearRejected(entry.id)))}>
-                      Clear reviewed rejection
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ul>
-            <button disabled={busy} onClick={() => void run(async () => { setState(await window.counter.syncCash()); setNotice('Sync checked.'); })}>
-              Sync sales
-            </button>
+          <div className="era-stack" hidden={page !== 'Register'}>
+            <div className="era-card era-between">
+              <div>
+                <h3 style={{ margin: 0 }}>Customer display &amp; sync status</h3>
+                <p style={{ margin: '0.2rem 0 0', color: 'var(--muted)', fontSize: '0.9rem' }}>
+                  {state.pending} pending &middot; {state.rejected} need review
+                </p>
+              </div>
+              <div className="era-row">
+                <button type="button" className="btn-secondary" onClick={() => void run(() => window.counter.openCustomerDisplay())}>
+                  Open customer display
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void run(async () => {
+                      setState(await window.counter.syncCash());
+                      setNotice('Sync checked.');
+                    })
+                  }
+                >
+                  <RefreshCw size={15} aria-hidden="true" /> Sync sales
+                </button>
+              </div>
+            </div>
+
+            <div className="era-card era-stack">
+              <div className="era-card-header" style={{ marginBottom: 0 }}>
+                <h3>Sync queue</h3>
+                <Badge state={state.rejected ? 'rejected' : state.pending ? 'pending' : 'synced'}>
+                  {state.rejected ? `${state.rejected} rejected` : state.pending ? `${state.pending} pending` : 'All synced'}
+                </Badge>
+              </div>
+              {state.queue.length ? (
+                <div className="era-table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Operation</th>
+                        <th>Status</th>
+                        <th>Attempts</th>
+                        <th>Last error</th>
+                        <th>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {state.queue.map((entry) => (
+                        <tr key={entry.id}>
+                          <td><code>{entry.id}</code></td>
+                          <td><span className="status-pill" data-state={entry.status}>{entry.status}</span></td>
+                          <td>
+                            {entry.attempts} sync attempts
+                            {entry.attemptedAt && <small>{new Date(entry.attemptedAt).toLocaleString()}</small>}
+                          </td>
+                          <td>{entry.error || '—'}</td>
+                          <td>
+                            <div className="era-row">
+                              <button
+                                type="button"
+                                className="btn-secondary btn-sm"
+                                disabled={busy}
+                                onClick={() =>
+                                  void run(async () => {
+                                    try {
+                                      await window.counter.syncCash(entry.id);
+                                    } finally {
+                                      setState(await window.counter.cashState());
+                                    }
+                                  })
+                                }
+                              >
+                                Retry now
+                              </button>
+                              {entry.status === 'rejected' && (
+                                <button
+                                  type="button"
+                                  className="btn-danger btn-sm"
+                                  disabled={busy}
+                                  onClick={() => void run(async () => setState(await window.counter.clearRejected(entry.id)))}
+                                >
+                                  Clear reviewed rejection
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <EmptyState title="Outbox is clear" description="All local sales and shift closes have synced to the cloud." />
+              )}
+            </div>
           </div>
 
           {page === 'Sell' && lastReceipt && (
@@ -1128,63 +1190,128 @@ export function Checkout({
             </div>
           )}
 
-          <div className="panel" hidden={page !== 'Receipts'}>
-            <form
-              onSubmit={(event) => {
-                event.preventDefault();
-                const fields = new FormData(event.currentTarget);
-                const amount = String(fields.get('amount') ?? '');
-                void run(() =>
-                  findReceipts({
-                    id: String(fields.get('receipt')).trim(),
-                    date: String(fields.get('date')),
-                    ...(amount && { amountMinor: Math.round(Number(amount) * 100) }),
-                  }),
-                );
-              }}
-            >
-              <label>Receipt ID<input name="receipt" maxLength={80} /></label>
-              <label>Business date<input name="date" type="date" /></label>
-              <label>Amount ({currency})<input name="amount" type="number" min="0" step="0.01" /></label>
-              <button disabled={busy}>Search receipts</button>
-              {history && <button type="reset" onClick={() => setHistory(undefined)}>Show recent receipts</button>}
-            </form>
-            <h3>{history ? 'Matching receipts' : 'Recent receipts'}</h3>
-            {!visibleReceipts.length && <p className="empty-state">{history ? 'No matching receipts.' : 'No saved receipts yet.'}</p>}
-            {visibleReceipts.map((sale) => (
-              <details key={sale.operationId}>
-                <summary>
-                  {new Date(sale.occurredAt).toLocaleString(undefined, { timeZone: catalog?.timezone })} &middot;{' '}
-                  {money(saleTotals(sale.payload.lines, sale.payload.discountMinor).total, sale.payload.currency)} &middot; {sale.registerId} &middot;{' '}
-                  {sale.status} &middot; {sale.operationId}
-                </summary>
-                <SaleReceipt sale={sale} />
-                {registrationForm(sale)}
-                <SendReceipt id={sale.operationId} />
-                <button disabled={busy} onClick={() => void run(() => window.counter.printReceipt(sale.operationId))}>
-                  Reprint receipt
-                </button>
-                {state.shift && (
-                  <button
-                    onClick={() => {
-                      setReturnId(sale.operationId);
-                      navigate('Returns');
-                    }}
-                  >
-                    Start return
+          <div className="era-stack" hidden={page !== 'Receipts'}>
+            <div className="era-card">
+              <form
+                className="era-row"
+                style={{ alignItems: 'end' }}
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const fields = new FormData(event.currentTarget);
+                  const amount = String(fields.get('amount') ?? '');
+                  void run(() =>
+                    findReceipts({
+                      id: String(fields.get('receipt')).trim(),
+                      date: String(fields.get('date')),
+                      ...(amount && { amountMinor: Math.round(Number(amount) * 100) }),
+                    }),
+                  );
+                }}
+              >
+                <label style={{ flex: 1, minWidth: '12rem' }}>Receipt ID<input name="receipt" maxLength={80} placeholder="UUID or prefix" /></label>
+                <label>Business date<input name="date" type="date" /></label>
+                <label>Amount ({currency})<input name="amount" type="number" min="0" step="0.01" /></label>
+                <button disabled={busy}><Search size={15} aria-hidden="true" /> Search receipts</button>
+                {history && (
+                  <button type="reset" className="btn-secondary" onClick={() => setHistory(undefined)}>
+                    Show recent receipts
                   </button>
                 )}
-              </details>
-            ))}
-            {history && (
-              <nav aria-label="Receipt pages">
-                <button disabled={busy || !history.filter.offset} onClick={() => void run(() => findReceipts({ ...history.filter, offset: (history.filter.offset ?? 0) - 20 }))}>
-                  Previous page
-                </button>
-                <button disabled={busy || history.rows.length <= 20} onClick={() => void run(() => findReceipts({ ...history.filter, offset: (history.filter.offset ?? 0) + 20 }))}>
-                  Next page
-                </button>
-              </nav>
+              </form>
+            </div>
+
+            {!visibleReceipts.length ? (
+              <EmptyState
+                title={history ? 'No matching receipts.' : 'No saved receipts yet.'}
+                description="Completed sales on this register appear here even while offline."
+              />
+            ) : (
+              <div className="counter-split-grid">
+                <div className="era-card era-stack">
+                  <div className="era-card-header" style={{ marginBottom: 0 }}>
+                    <h3>{history ? 'Matching receipts' : 'Recent receipts'}</h3>
+                    <span style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>{visibleReceipts.length} shown</span>
+                  </div>
+                  <div className="receipt-list">
+                    {visibleReceipts.map((sale) => {
+                      const activeSale = (visibleReceipts.find((r) => r.operationId === selectedReceiptId) ?? visibleReceipts[0])?.operationId === sale.operationId;
+                      return (
+                        <button
+                          key={sale.operationId}
+                          type="button"
+                          className="receipt-row-btn"
+                          aria-current={activeSale ? 'true' : undefined}
+                          onClick={() => setSelectedReceiptId(sale.operationId)}
+                        >
+                          <div>
+                            <strong>{money(saleTotals(sale.payload.lines, sale.payload.discountMinor).total, sale.payload.currency)}</strong>
+                            <small style={{ color: 'var(--muted)' }}>
+                              {new Date(sale.occurredAt).toLocaleString(undefined, { timeZone: catalog?.timezone })} &middot; {sale.registerId}
+                            </small>
+                            <small style={{ color: 'var(--subtle)' }}><code>{sale.operationId}</code></small>
+                          </div>
+                          <div className="era-stack" style={{ gap: '0.25rem', justifyItems: 'end' }}>
+                            <Badge state={sale.status}>{sale.status}</Badge>
+                            {sale.registration && <Badge state="info">IRN</Badge>}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {history && (
+                    <nav className="era-between" aria-label="Receipt pages">
+                      <button
+                        type="button"
+                        className="btn-secondary btn-sm"
+                        disabled={busy || !history.filter.offset}
+                        onClick={() => void run(() => findReceipts({ ...history.filter, offset: (history.filter.offset ?? 0) - 20 }))}
+                      >
+                        Previous page
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-secondary btn-sm"
+                        disabled={busy || history.rows.length <= 20}
+                        onClick={() => void run(() => findReceipts({ ...history.filter, offset: (history.filter.offset ?? 0) + 20 }))}
+                      >
+                        Next page
+                      </button>
+                    </nav>
+                  )}
+                </div>
+
+                {(() => {
+                  const active = visibleReceipts.find((r) => r.operationId === selectedReceiptId) ?? visibleReceipts[0];
+                  if (!active) return null;
+                  return (
+                    <div className="era-card era-stack">
+                      <div className="era-between">
+                        <div className="era-row">
+                          <button type="button" disabled={busy} onClick={() => void run(() => window.counter.printReceipt(active.operationId))}>
+                            <Printer size={15} aria-hidden="true" /> Reprint receipt
+                          </button>
+                          {state.shift && (
+                            <button
+                              type="button"
+                              className="btn-secondary"
+                              onClick={() => {
+                                setReturnId(active.operationId);
+                                navigate('Returns');
+                              }}
+                            >
+                              Start return
+                            </button>
+                          )}
+                        </div>
+                        <Badge state={active.status}>{active.status}</Badge>
+                      </div>
+                      <SaleReceipt sale={active} />
+                      {registrationForm(active)}
+                      <SendReceipt id={active.operationId} />
+                    </div>
+                  );
+                })()}
+              </div>
             )}
           </div>
         </>
