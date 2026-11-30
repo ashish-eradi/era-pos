@@ -1,7 +1,14 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
+  esbuild: { jsx: 'automatic' },
+  resolve: {
+    alias: {
+      '@era/ui': fileURLToPath(new URL('../../packages/ui/index.ts', import.meta.url)),
+    },
+  },
   optimizeDeps: { include: ['@era/contracts'] },
-  build:{commonjsOptions:{include:[/node_modules/,/packages[\\/]contracts[\\/]/]}},
+  build: { commonjsOptions: { include: [/node_modules/, /packages[\\/]contracts[\\/]/] } },
   server: { proxy: { '/v1': 'http://127.0.0.1:3001' } },
 });

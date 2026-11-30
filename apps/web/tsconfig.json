@@ -8,9 +8,13 @@
       "ES2022",
       "DOM"
     ],
-    "noEmit": true
+    "noEmit": true,
+    "paths": {
+      "@era/ui": ["../../packages/ui/index.ts"]
+    }
   },
   "include": [
-    "src"
+    "src",
+    "../../packages/ui"
   ]
 }
