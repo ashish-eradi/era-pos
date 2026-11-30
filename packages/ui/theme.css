@@ -296,7 +296,7 @@ tbody tr:hover { background: color-mix(in srgb, var(--pine-soft) 35%, transparen
   font-weight: 600;
   box-shadow: none;
 }
-.tabs button { color: var(--ink); }
+.tabs button { color: var(--ink); transition: none; }
 .mast a:hover { color: var(--lime); background: rgba(255, 255, 255, 0.08); }
 .mast a[aria-current="page"], .tabs button[aria-current="page"] {
   background: var(--lime);

@@ -60,6 +60,7 @@ kbd {
   box-shadow: none;
   padding: 0.5rem 0.95rem;
   min-height: 44px;
+  transition: none;
 }
 .counter-tabs button:hover:enabled:not([aria-current="page"]) {
   background: var(--surface-2);
