@@ -27,6 +27,7 @@ const bridge: CounterBridge = {
   activate: (code) => ipcRenderer.invoke('counter:activate', code),
   catalog: () => ipcRenderer.invoke('counter:catalog'),
   refreshCatalog: () => ipcRenderer.invoke('counter:refresh-catalog'),
+  searchReceipts: filter => ipcRenderer.invoke('counter:search-receipts',filter),
   cashState: () => ipcRenderer.invoke('counter:cash-state'),
   parkSale: (id,lines,customerCode) => ipcRenderer.invoke('counter:park-sale',id,lines,customerCode),
   resumeSale: id => ipcRenderer.invoke('counter:resume-sale',id),

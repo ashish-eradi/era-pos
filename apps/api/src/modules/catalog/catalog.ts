@@ -180,6 +180,7 @@ export class CatalogController {
         SELECT merchant_id,register_id,id FROM issued ON CONFLICT DO NOTHING
       )
       SELECT r.merchant_id AS "merchantId", r.branch_id AS "branchId", r.id AS "registerId",
+        (SELECT timezone FROM branches WHERE merchant_id=r.merchant_id AND id=r.branch_id) AS timezone,
         COALESCE((SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('code',c.code,'name',c.name,'phone',c.phone)) ORDER BY c.name,c.code)
           FROM customers c WHERE c.merchant_id=r.merchant_id AND c.branch_id=r.branch_id),'[]'::jsonb) AS customers,
         (SELECT policy || jsonb_build_object('id',id) FROM issued) AS "discountPolicy",

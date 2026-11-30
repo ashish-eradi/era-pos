@@ -188,6 +188,24 @@ export class ReturnsController {
     });
   }
 
+  @Post('merchants/:merchantId/branches/:branchId/returns/:returnId/decline')
+  decline(@Param('merchantId') merchant:string, @Param('branchId') branch:string, @Param('returnId') input:string,
+    @Body() body:unknown, @Headers('authorization') authorization?:string) {
+    return transaction(this.database,async client=>{
+      const actor=await branchActor(client,merchant,branch,approvers,authorization);
+      const reason=text(record(body).reason,'decline reason',500);
+      const key=[merchant,branch,uuid(input,'return ID')];
+      const {rows:[row]}=await client.query<Stored>('SELECT * FROM sale_returns WHERE merchant_id=$1 AND branch_id=$2 AND id=$3 FOR UPDATE',key);
+      if (!row) throw new NotFoundException('Return not found');
+      if (row.status==='declined' && row.receipt.decline?.reason===reason) return view(row);
+      if (row.status!=='requested') throw new ConflictException('This return already has a decision');
+      const decline={reason,actor,at:new Date().toISOString()};
+      const result=await client.query<Stored>(`UPDATE sale_returns SET status='declined',
+        receipt=jsonb_set(receipt,'{decline}',$4::jsonb) WHERE merchant_id=$1 AND branch_id=$2 AND id=$3 RETURNING *`,[...key,decline]);
+      return view(result.rows[0]);
+    });
+  }
+
   @Post('merchants/:merchantId/branches/:branchId/returns/:returnId/approve')
   async approve(@Param('merchantId') merchant: string, @Param('branchId') branch: string, @Param('returnId') input: string,@Body() confirmation:unknown,
     @Headers('authorization') authorization?: string) {

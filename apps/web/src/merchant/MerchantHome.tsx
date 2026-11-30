@@ -3,6 +3,7 @@ import { Action, ApiError, Field, request, values } from '../onboarding';
 import { useMerchantData } from './useMerchantData';
 import type { StockAlert } from './Overview';
 import { CatalogImport } from './CatalogImport';
+import { CurrencyField, minorUnits } from './CurrencyField';
 import { Customers } from './Customers';
 import { CashSales } from './CashSales';
 import { Subscription } from './Subscription';
@@ -19,7 +20,7 @@ import { ReceiptSettings } from './ReceiptSettings';
 import { Signup } from './Signup';
 
 type Session = { merchantId: string; role: string; token: string };
-type Branch = { id: string; name: string; timezone: string; catalogDefaults: string[] };
+type Branch = { id: string; name: string; timezone: string; currency: 'INR'|'USD'; catalogDefaults: string[] };
 type Register = { id: string; branchId: string; name: string; status: string };
 const sessionKey = 'era.merchant.session';
 function savedSession(): Session | undefined {
@@ -130,7 +131,7 @@ export function MerchantHome() {
             initialDate={businessDate || date} token={session.token} timezone={branch.timezone} canApprove={session.role !== 'accountant'} />}
           {['owner','manager'].includes(session.role) && section === 'Inventory' && <Inventory branchName={branch.name} branchPath={`${path}/branches/${branch.id}`} token={session.token} changed={()=>refreshStock(n=>n+1)} />}
           {['owner', 'manager'].includes(session.role) && section === 'Returns' && <ReturnApprovals path={`${path}/branches/${branch.id}/returns`} token={session.token} />}
-          {section === 'Catalog' && session.role === 'owner' && <CatalogImport path={`${path}/branches/${branch.id}/catalog`} token={session.token} />}
+          {section === 'Catalog' && session.role === 'owner' && <CatalogImport path={`${path}/branches/${branch.id}/catalog`} token={session.token} currency={branch.currency} />}
           {section === 'Team and registers' && session.role === 'owner' && <>
             <CashierPins path={`${path}/branches/${branch.id}/cashiers`} token={session.token}/>
             <Action title="Invite branch staff" run={async (form) => {
@@ -150,11 +151,11 @@ export function MerchantHome() {
               {register.status === 'active' && <Action title="Authorize cash discount" run={async (form) => {
                 const data = values(form);
                 const { approval } = await request<{ approval: string }>(`${path}/registers/${register.id}/cash-discount`, session.token,
-                  { operationId: data.operationId, amount: Number(data.amount) });
+                  { operationId: data.operationId, amount: minorUnits(data.amount) });
                 return `Give the cashier this approval code: ${approval}`;
               }}>
                 <Field name="operationId" label="Sale ID from counter" />
-                <Field name="amount" label="Discount (minor units)" type="number" />
+                <CurrencyField name="amount" label="Discount" currency={branch.currency} maxMinor={1_000_000_000_000} positive />
               </Action>}
               {register.status !== 'revoked' && <Action title={register.status === 'pending' ? 'Generate activation code' : 'Generate catalog access code'} run={async () => {
                 const { code } = await request<{ code: string }>(`${path}/registers/${register.id}/activation-code`, session.token, {});

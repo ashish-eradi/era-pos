@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import type { RegistrationDetails } from '@era/contracts';
 
-export function RegisterInvoice({issue,busy}:{issue:(details:RegistrationDetails)=>void;busy:boolean}) {
+export function RegisterInvoice({issue,busy}:{issue:(details?:RegistrationDetails)=>void;busy:boolean}) {
   const [road,setRoad]=useState(false);
   return <details><summary>Register B2B e-invoice</summary>
+    <button type="button" disabled={busy} onClick={()=>issue()}>Check previous submission</button>
     <form onSubmit={event=>{
       event.preventDefault();
       const form=new FormData(event.currentTarget);

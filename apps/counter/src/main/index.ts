@@ -8,7 +8,7 @@ import { openCounterDatabase } from './database';
 import { CashierSession } from './cashier-access';
 import { activate, pairing } from './pairing';
 import { cachedCatalog, refreshCatalog } from './catalog';
-import { cashState, clearRejected, closeShift, commitCash, parkSale, resumeSale, receiptToPrint, sendReceipt, startShift, syncCash } from './cash';
+import { searchReceipts, cashState, clearRejected, closeShift, commitCash, parkSale, resumeSale, receiptToPrint, sendReceipt, startShift, syncCash } from './cash';
 import { printReceipt, printReturn } from './print';
 import { registerInvoice,resolveCredit } from './cash';
 import { counterReturn, localReturns } from './returns';
@@ -146,8 +146,12 @@ async function start(): Promise<void> {
     counterOnly(event);
     return printReceipt(recoveredReceipt(storage,register,id));
   });
+  ipcMain.handle('counter:search-receipts',(event,filter)=>{
+    counterOnly(event);
+    return searchReceipts(storage,filter);
+  });
   ipcMain.handle('counter:cash-state', (event) => { counterOnly(event); return cashState(storage); });
-  ipcMain.handle('counter:register-invoice',(event,id:string,details:import('@era/contracts').RegistrationDetails)=>{
+  ipcMain.handle('counter:register-invoice',(event,id:string,details?:import('@era/contracts').RegistrationDetails)=>{
     counterOnly(event);
     access.require();
     return registerInvoice(storage,id,details);

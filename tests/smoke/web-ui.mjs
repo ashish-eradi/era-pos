@@ -19,6 +19,8 @@ async function main() {
   const customers = new Map();
   const khata={country:'IN',limitMinor:'5000',balanceMinor:'1500',entries:[]};
   const modifiers = new Map();
+  let approvedDiscount;
+  const prices = new Map();
   const photos = new Map();
   const server = createServer(async (req,res) => {
     const path = new URL(req.url,'http://localhost').pathname;
@@ -88,16 +90,24 @@ async function main() {
         customers.set(customer.code,customer);
         res.setHeader('Content-Type','application/json'); res.end(JSON.stringify({code:customer.code})); return;
       }
+      if (path.endsWith('/cash-discount') && req.method === 'POST') {
+        const chunks=[];
+        for await (const chunk of req) chunks.push(chunk);
+        approvedDiscount=JSON.parse(Buffer.concat(chunks));
+        res.setHeader('Content-Type','application/json'); res.end('{"approval":"approved-test"}'); return;
+      }
       if (path.endsWith('/catalog/items') && req.method === 'POST') {
         const chunks = [];
         for await (const chunk of req) chunks.push(chunk);
         const item = JSON.parse(Buffer.concat(chunks));
         photos.set(item.sku,item.photo);
+        prices.set(item.sku,item.priceMinor);
         modifiers.set(item.sku,item.modifiers);
         res.setHeader('Content-Type','application/json'); res.end('{"updated":true}'); return;
       }
       const result = path.endsWith('invitations/accept') ? {merchantId:'demo',role:'owner',token:'test'} :
-        path.endsWith('/branches') ? ['Central','West'].map(id=>({id,name:id,timezone:'UTC',catalogDefaults:[]})) :
+        path.endsWith('/branches') ? ['Central','West'].map(id=>({id,name:id,timezone:'UTC',currency:id==='Central'?'USD':'INR',catalogDefaults:[]})) :
+        path.endsWith('/onboarding-registers') ? [{id:'test-till',branchId:'West',name:'Till A',status:'active'}] :
         path.endsWith('/inventory') ? {items:[{sku:'TEA',product:'Tea',onHand:5,damaged:0,threshold:null}],documents:[],orders:purchaseOrders,
           stores:['Central','West'].filter(id=>!path.includes('/'+id+'/')).map(id=>({id,name:id})),transfers:transfers.map(t=>({...t,incoming:path.includes('/Central/')}))} :
         path.endsWith('/returns') ? [{id:'remote-return',saleId:'origin-sale',registerId:'A',requestedAt:'2026-11-24T10:00:00Z',
@@ -107,7 +117,7 @@ async function main() {
         path.endsWith('/C-1/purchases') ? [{id:'linked-sale',register:'A',occurredAt:'2026-11-24T10:00:00Z',currency:'INR',totalMinor:500,lines:[{sku:'TEA',product:'Tea',quantity:1}]}] :
         path.endsWith('/dashboard') ? {currency:'INR',returns:0,products:[],categories:[],buckets:[],
           registers:[{id:'A',name:'Till A',provisional:false}]} :
-        path.endsWith('/catalog/items') ? ['TEA','COFFEE'].map(sku=>({sku,product:sku,barcode:codes[sku],currency:'INR',priceMinor:500,modifiers:modifiers.get(sku),photo:photos.get(sku)})) :
+        path.endsWith('/catalog/items') ? ['TEA','COFFEE'].map(sku=>({sku,product:sku,barcode:codes[sku],currency:path.includes('/Central/')?'USD':'INR',priceMinor:prices.get(sku) ?? 4995,modifiers:modifiers.get(sku),photo:photos.get(sku)})) :
         path.endsWith('/gstr1') ? {branch:'West',month:'2026-11',sales:[],notes:[]} :
         path.endsWith('/daily-close') ? {currency:'INR',grossMinor:'12500',netMinor:'12500',date:'2026-11-24',
           provisional:false,sales:[{id:'receipt-1',register_id:'A',receipt:{currency:'INR',totalMinor:12500,
@@ -147,6 +157,12 @@ async function main() {
     await waitFor("document.body.innerText.includes('Till A')");
     await win.loadURL(`http://127.0.0.1:${server.address().port}`);
     await waitFor("document.body.innerText.includes('Till A') && document.querySelector('canvas')");
+    await run("[...document.querySelectorAll('.rail button')].find(b=>b.textContent==='Catalog').click()");
+    await waitFor("document.querySelector('input[name=price]')?.labels[0].textContent.includes('USD')");
+    await run("const usdPrice=document.querySelector('input[name=price]'); usdPrice.value='6.07'; usdPrice.form.requestSubmit()");
+    await waitFor("document.querySelector('input[name=price]')?.defaultValue==='6.07'");
+    assert.equal(prices.get('COFFEE'),607);
+    prices.clear();
     await run("[...document.querySelectorAll('.rail button')].find(b=>b.textContent==='Discounts').click()");
     await waitFor("document.body.innerText.includes('Add promotion')");
     await run("[...document.querySelectorAll('button')].find(b=>b.textContent==='Add promotion').click()");
@@ -160,6 +176,12 @@ async function main() {
     await run("[...document.querySelectorAll('.rail button')].find(b=>b.textContent==='Overview').click()");
     await run("const branch=document.querySelector('.desk select');branch.value='West';branch.dispatchEvent(new Event('change',{bubbles:true}))");
     await waitFor("document.querySelector('.desk select').value === 'West'");
+    await run("[...document.querySelectorAll('.rail button')].find(b=>b.textContent==='Team and registers').click()");
+    await waitFor("document.querySelector('input[name=amount]')?.labels[0].textContent.includes('INR')");
+    await run("const amount=document.querySelector('input[name=amount]'); amount.form.elements.operationId.value='f65aa990-a207-4a74-992d-deb390dd8882'; amount.value='50'; amount.form.requestSubmit()");
+    await waitFor("document.body.innerText.includes('approved-test')");
+    assert.equal(approvedDiscount.amount,5000);
+    await run("[...document.querySelectorAll('.rail button')].find(b=>b.textContent==='Overview').click()");
     await waitFor("!!document.querySelector('.sales-metric')");
     await run("document.querySelector('.sales-metric').click()");
     await waitFor("document.body.innerText.includes('receipt-1')");
@@ -185,7 +207,9 @@ async function main() {
     await waitFor("document.querySelectorAll('.desk tbody tr').length===1 && document.querySelector('.desk tbody').textContent.includes('COFFEE')");
     await run("const addOption=[...document.querySelectorAll('tbody button')].find(b=>b.textContent==='Add modifier');addOption.closest('details').open=true;addOption.click()");
     await waitFor("!!document.querySelector('input[name=modifierName]')");
-    await run("document.querySelector('input[name=modifierName]').value='Gift wrap';document.querySelector('input[name=modifierPrice]').value='2000'");
+    assert.equal(await run("document.querySelector('input[name=price]').value"),'49.95');
+    assert.equal(await run("const price=document.querySelector('input[name=price]');price.value='49.955';price.checkValidity()"),false);
+    await run("price.value='49.95';document.querySelector('input[name=modifierName]').value='Gift wrap';document.querySelector('input[name=modifierPrice]').value='20.00'");
     await run(`(async () => {
       const canvas = document.createElement('canvas');
       canvas.width = 640; canvas.height = 320;
@@ -198,6 +222,7 @@ async function main() {
     })()`);
     await waitFor("document.querySelector('tbody img')?.naturalWidth === 128 && document.querySelector('tbody img').naturalHeight === 64");
     assert.deepEqual(modifiers.get('COFFEE'),[{name:'Gift wrap',priceMinor:2000}]);
+    assert.equal(prices.get('COFFEE'),4995);
     await run("const remove=document.querySelector('input[name=removePhoto]');remove.click();remove.form.requestSubmit()");
     await waitFor("!document.querySelector('tbody img')");
     await run("[...document.querySelectorAll('.rail button')].find(b=>b.textContent==='Customers').click()");
@@ -238,7 +263,7 @@ async function main() {
       arrival.elements.reference.value='ARR-1';arrival.elements['quantity-0'].value='3';arrival.requestSubmit();`);
     await waitFor("document.body.innerText.includes('TX-1 · From West · Received')");
     await run("[...document.querySelectorAll('.rail button')].find(b=>b.textContent==='Returns').click()");
-    await run("[...document.querySelectorAll('button')].find(b=>b.textContent==='Load returns').click()");
+    // The branch return inbox loads on entry.
     await waitFor("document.body.innerText.includes('remote-return')");
     await run("[...document.querySelectorAll('summary')].find(s=>s.textContent.includes('remote-return')).click()");
     await waitFor("document.body.innerText.includes('Sold at West · Returned at Central') && document.body.innerText.includes('Approve return')");

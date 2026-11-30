@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import type { ItemModifier } from '@era/contracts';
 import { Action, request } from '../onboarding';
+import { CurrencyField, minorUnits } from './CurrencyField';
 
 const BarcodeLabels = lazy(() => import('./BarcodeLabels').then(module=>({default:module.BarcodeLabels})));
 
@@ -10,12 +11,12 @@ type Draft = {
   issues: Array<{ row: number; message: string }>;
 };
 
-function ModifierFields({options}:{options:ItemModifier[]}) {
+function ModifierFields({options,currency}:{options:ItemModifier[];currency:'INR'|'USD'}) {
   const [rows,setRows] = useState(() => options.map(option=>({...option,id:crypto.randomUUID()})));
   return <details><summary>Item modifiers ({rows.length})</summary>
     {rows.map(row=><div key={row.id}>
       <label>Modifier name<input name="modifierName" defaultValue={row.name} required maxLength={60}/></label>
-      <label>Extra price per unit (minor units)<input name="modifierPrice" defaultValue={row.priceMinor} type="number" min="0" max="1000000000" step="1" required/></label>
+      <CurrencyField name="modifierPrice" label="Extra price per unit" currency={currency} initialMinor={row.priceMinor} maxMinor={1_000_000_000}/>
       <button type="button" onClick={()=>setRows(current=>current.filter(r=>r.id!==row.id))}>Remove modifier</button>
     </div>)}
     <button type="button" disabled={rows.length>=20} onClick={()=>setRows(current=>[...current,{id:crypto.randomUUID(),name:'',priceMinor:0}])}>Add modifier</button>
@@ -42,7 +43,7 @@ async function productPhoto(form: FormData) {
   } finally { image.close(); }
 }
 
-export function CatalogImport({ path, token }: { path: string; token: string }) {
+export function CatalogImport({ path, token, currency }: { path: string; token: string; currency: 'INR'|'USD' }) {
   const [items, setItems] = useState<Draft['rows']>([]);
   const [sort, setSort] = useState<'sku'|'product'|'priceMinor'>('sku');
   const [filter, setFilter] = useState('');
@@ -81,16 +82,16 @@ export function CatalogImport({ path, token }: { path: string; token: string }) 
       <tbody>{visible.sort((a,b) => sort === 'priceMinor' ? a.priceMinor-b.priceMinor : a[sort].localeCompare(b[sort])).map(item =>
         <tr key={item.sku}><td>{item.sku}</td><td>{item.barcode}</td><td><Action key={JSON.stringify(item)} title="Save item" run={async form => {
           const prices = form.getAll('modifierPrice');
-          const modifiers = form.getAll('modifierName').map((name,i)=>({name:String(name).trim(),priceMinor:Number(prices[i])}));
-          await request(`${path}/items`, token, { modifiers, sku: item.sku, photo: await productPhoto(form), category: form.get('category'), hsn:form.get('hsn'), product: form.get('product'), priceMinor: Number(form.get('price')) });
+          const modifiers = form.getAll('modifierName').map((name,i)=>({name:String(name).trim(),priceMinor:minorUnits(prices[i])}));
+          await request(`${path}/items`, token, { modifiers, sku: item.sku, photo: await productPhoto(form), category: form.get('category'), hsn:form.get('hsn'), product: form.get('product'), priceMinor: minorUnits(form.get('price')) });
           refresh(n=>n+1); return 'Saved';
         }}><label>Product<input name="product" required maxLength={150} defaultValue={item.product} /></label>
           {item.photo && <><img src={item.photo} alt={item.product} loading="lazy" height="64" /><label><input name="removePhoto" type="checkbox" />Remove photo</label></>}
-          <ModifierFields options={item.modifiers ?? []}/>
+          <ModifierFields options={item.modifiers ?? []} currency={currency}/>
           <label>Product photo<input name="photo" type="file" accept="image/png,image/jpeg,image/webp" /></label>
           <label>HSN<input name="hsn" inputMode="numeric" pattern="(?:[0-9]{4}|[0-9]{6}|[0-9]{8})" defaultValue={item.hsn ?? ''}/></label>
           <label>Category<input name="category" maxLength={80} defaultValue={item.category ?? ''} /></label>
-          <label>Price (minor units)<input name="price" required type="number" min="0" max="1000000000" defaultValue={item.priceMinor} /></label>
+          <CurrencyField name="price" label="Price" currency={currency} initialMinor={item.priceMinor} maxMinor={1_000_000_000}/>
         </Action></td></tr>)}</tbody></table><details>
     <summary>Import catalog and opening stock</summary>
     <p>Append category to group products or mrp_minor to display the maximum retail price and savings. For weighed goods, add unit (pcs, kg, g, L or ml) and allow_decimal (true or false). Prices use minor units per listed unit. Leave opening stock blank to preserve previously recorded stock.</p>

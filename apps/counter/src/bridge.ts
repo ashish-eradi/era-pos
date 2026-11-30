@@ -21,6 +21,7 @@ export type UpiCheckout = {
   registerId: string; operationId: string; shiftId: string; catalogVersion: string;
   amountMinor: number; lines: CashInput['lines']; status: 'pending' | 'paid' | 'expired' | 'cancelled'; shortUrl: string | null;
 };
+export type ReceiptFilter = { id?:string; date?:string; amountMinor?:number; offset?:number };
 export type CashState = {
   parked: Array<{ id: string; parkedAt: string; items: number; customerCode?: string }>;
   queue: Array<{ id: string; status: string; attempts: number; attemptedAt: string | null; error: string }>;
@@ -61,6 +62,7 @@ export interface CounterBridge {
   activate(code: string): Promise<Pairing>;
   catalog(): Promise<CatalogSnapshotV1 | undefined>;
   refreshCatalog(): Promise<CatalogSnapshotV1>;
+  searchReceipts(filter:ReceiptFilter):Promise<CashState['receipts']>;
   cashState(): Promise<CashState>;
   parkSale(id: string, lines: CashInput['lines'], customerCode?: string): Promise<CashState>;
   resumeSale(id: string): Promise<CashInput['lines']>;
@@ -71,7 +73,7 @@ export interface CounterBridge {
   syncCash(id?: string): Promise<CashState>;
   clearRejected(id: string): Promise<CashState>;
   printReceipt(id: string, firstPrint?:boolean): Promise<void>;
-  registerInvoice(id:string,details:import('@era/contracts').RegistrationDetails):Promise<CashState>;
+  registerInvoice(id:string,details?:import('@era/contracts').RegistrationDetails):Promise<CashState>;
   returns(): Promise<Array<{ draft: ReturnRequest; receipt: ReturnReceipt | null }>>;
   changeReturn(id: string, action: 'create' | 'get' | 'cancel', draft?: ReturnRequest): ReturnType<CounterBridge['returns']>;
   printReturn(id: string): Promise<void>;
