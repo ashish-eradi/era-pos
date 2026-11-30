@@ -185,13 +185,13 @@ async function main() {
     await waitFor("!!document.querySelector('.sales-metric')");
     await run("document.querySelector('.sales-metric').click()");
     await waitFor("document.body.innerText.includes('receipt-1')");
-    await run("[...document.querySelectorAll('summary')].find(s=>s.textContent==='Tally accounting export').click()");
+    await run("[...document.querySelectorAll('button')].find(b=>b.textContent==='Tally accounting export').click()");
     const tallyDownload = new Promise(resolve=>win.webContents.session.once('will-download',(event,item)=>{
       event.preventDefault();resolve(item.getFilename());
     }));
     await run("[...document.querySelectorAll('button')].find(b=>b.textContent==='Download Tally XML').click()");
     assert.equal(await Promise.race([tallyDownload,delay(5000,'timeout')]),'era-tally-West-2026-11-24.xml');
-    await run("[...document.querySelectorAll('summary')].find(s=>s.textContent==='GSTR-1 and HSN exports').click()");
+    await run("[...document.querySelectorAll('button')].find(b=>b.textContent==='GSTR-1 and HSN exports').click()");
     await waitFor("document.body.innerText.includes('0 completed returns')");
     const gstDownload = new Promise(resolve=>win.webContents.session.once('will-download',(event,item)=>{
       event.preventDefault();resolve(item.getFilename());
@@ -239,13 +239,15 @@ async function main() {
     await run("const f=document.querySelector('input[name=payment]').form;f.elements.payment.value='10';f.elements.reference.value='BANK-17';f.requestSubmit()");
     await waitFor("document.body.innerText.includes('BANK-17') && document.body.innerText.includes('Repayment recorded.')");
     await run("[...document.querySelectorAll('.rail button')].find(b=>b.textContent==='Inventory').click()");
-    await waitFor("document.body.innerText.includes('New purchase order')");
+    await waitFor("[...document.querySelectorAll('button')].some(b=>b.textContent==='New purchase order')");
+    await run("[...document.querySelectorAll('button')].find(b=>b.textContent==='New purchase order').click()");
+    await waitFor("!!document.querySelector('input[name=supplier]')");
     await run(`const poForm=document.querySelector('input[name=supplier]').form;
-      poForm.closest('details').open=true;
       poForm.elements.reference.value='PO-42';poForm.elements.supplier.value='Tea Co';
       poForm.elements['ordered-0'].value='5';poForm.elements['cost-0'].value='200';poForm.requestSubmit();`);
     await waitFor("document.body.innerText.includes('PO-42 · Tea Co · Open')");
-    await run("[...document.querySelectorAll('summary')].find(s=>s.textContent.includes('PO-42')).click()");
+    await run("[...document.querySelectorAll('button')].find(b=>b.textContent.includes('PO-42')).click()");
+    await waitFor("[...document.querySelectorAll('button')].some(b=>b.textContent==='Download purchase order')");
     const downloading = new Promise(resolve=>win.webContents.session.once('will-download',(event,item)=>{
       event.preventDefault();resolve(item.getFilename());
     }));
@@ -254,20 +256,23 @@ async function main() {
     await run(`const receiptForm=document.querySelector('input[name=received-0]').form;
       receiptForm.elements.reference.value='shipment-A';receiptForm.elements['received-0'].value='2';receiptForm.requestSubmit();`);
     await waitFor("document.body.innerText.includes('Partially received') && document.body.innerText.includes('3 outstanding')");
+    await run("[...document.querySelectorAll('button')].find(b=>b.textContent==='New stock transfer').click()");
+    await waitFor("!!document.querySelector('select[name=destination]')");
     await run(`const send=document.querySelector('select[name=destination]').form;
-      send.closest('details').open=true;send.elements.reference.value='TX-1';send.elements.destination.value='Central';
+      send.elements.reference.value='TX-1';send.elements.destination.value='Central';
       send.elements['quantity-0'].value='3';send.requestSubmit();`);
     await waitFor("document.body.innerText.includes('TX-1 · To Central · In transit')");
     await run("const store=document.querySelector('.section-head select');store.value='Central';store.dispatchEvent(new Event('change',{bubbles:true}))");
     await waitFor("document.body.innerText.includes('TX-1 · From West · In transit')");
-    await run(`document.querySelector('[aria-label="Received quantity for TEA"]').closest('details').open=true;
-      const arrival=document.querySelector('[aria-label="Received quantity for TEA"]').form;
+    await run("[...document.querySelectorAll('button')].find(b=>b.textContent.includes('TX-1')).click()");
+    await waitFor("!!document.querySelector('[aria-label=\"Received quantity for TEA\"]')");
+    await run(`const arrival=document.querySelector('[aria-label="Received quantity for TEA"]').form;
       arrival.elements.reference.value='ARR-1';arrival.elements['quantity-0'].value='3';arrival.requestSubmit();`);
     await waitFor("document.body.innerText.includes('TX-1 · From West · Received')");
     await run("[...document.querySelectorAll('.rail button')].find(b=>b.textContent==='Returns').click()");
     // The branch return inbox loads on entry.
     await waitFor("document.body.innerText.includes('remote-return')");
-    await run("[...document.querySelectorAll('summary')].find(s=>s.textContent.includes('remote-return')).click()");
+    await run("[...document.querySelectorAll('button')].find(b=>b.textContent.includes('remote-return')).click()");
     await waitFor("document.body.innerText.includes('Sold at West · Returned at Central') && document.body.innerText.includes('Approve return')");
     await run("const ref=document.querySelector('input[name=reference]');ref.value='ref-59';ref.form.requestSubmit()");
     await waitFor("document.body.innerText.includes('Adjustment ref REF-59')");
