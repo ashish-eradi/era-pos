@@ -17,6 +17,7 @@ export type CurrencyV1 = 'INR' | 'USD';
 
 export type { InvoiceRegistration, RegistrationDetails } from './e-invoice';
 export type CatalogSnapshotV1 = {
+  timezone?:string;
   eInvoiceEnabled?:boolean;
   discountPolicy?: import('./discounts').PublishedPolicy | null;
   customers?: Array<{ code: string; name: string; phone?: string }>;

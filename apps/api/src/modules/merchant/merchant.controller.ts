@@ -110,8 +110,10 @@ export class MerchantController {
   @Get('branches')
   async branches(@Param('merchantId') merchantId: string, @Headers('authorization') authorization?: string) {
     const member = await this.member(merchantId, authorization);
-    const { rows } = await this.database.query<{ id: string; name: string; timezone: string; storeType: keyof typeof defaults }>(`
-      SELECT b.id, b.name, b.timezone, b.store_type AS "storeType" FROM branches b
+    const { rows } = await this.database.query<{ id: string; name: string; timezone: string; currency: 'INR'|'USD'; storeType: keyof typeof defaults }>(`
+      SELECT b.id, b.name, b.timezone, b.store_type AS "storeType",
+        CASE m.country_code WHEN 'IN' THEN 'INR' ELSE 'USD' END AS currency
+      FROM branches b JOIN merchants m ON m.id=b.merchant_id
       WHERE b.merchant_id = $1 AND ($2 OR EXISTS (
         SELECT 1 FROM branch_assignments a
         WHERE a.merchant_id = b.merchant_id AND a.branch_id = b.id AND a.membership_id = $3

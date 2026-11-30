@@ -60,15 +60,21 @@ export function invoiceDocument(sale:CashReceiptV1,date:Date,details:Record<stri
     ...(transport && {EwbDtls:transport})};
 }
 
-export async function registerDocument(doc:ReturnType<typeof invoiceDocument>):Promise<InvoiceRegistration> {
+export async function registerDocument(doc:ReturnType<typeof invoiceDocument>,lookup=false):Promise<InvoiceRegistration> {
   const origin=new URL(process.env.ERA_EINV_ORIGIN!);
   if (origin.protocol!=='https:' || origin.username || origin.password) throw new ServiceUnavailableException('Configure an HTTPS ClearTax origin');
   let result;
   try {
-    const response=await fetch(new URL('/einv/v1/govt/api/Invoice/',origin),{method:'POST',redirect:'error',signal:AbortSignal.timeout(12000),
+    const url=new URL(lookup ? '/einv/v1/einvoices/detail' : '/einv/v1/govt/api/Invoice/',origin);
+    if (lookup) url.search=new URLSearchParams({documentNumber:doc.DocDtls.No,documentType:doc.DocDtls.Typ,
+      documentDate:doc.DocDtls.Dt,sellerGstin:doc.SellerDtls.Gstin}).toString();
+    const response=await fetch(url,{method:lookup ? 'GET' : 'POST',redirect:'error',signal:AbortSignal.timeout(12000),
       headers:{'content-type':'application/json','x-cleartax-product':'EInvoice','x-cleartax-auth-token':process.env.ERA_EINV_TOKEN!,gstin:doc.SellerDtls.Gstin},
-      body:JSON.stringify(doc)});
-    result=await response.json();
+      body:lookup ? undefined : JSON.stringify(doc)});
+    const body=await response.json();
+    result=lookup ? body?.GovtResponse : body;
+    if (lookup && (!response.ok || result?.Success!=='Y')) throw new ConflictException(
+      'Registration is unresolved. Check invoice '+doc.DocDtls.No+' in ClearTax or contact provider support, then check again.');
     if (!response.ok || result?.Success!=='Y') {
       const code=String(result?.ErrorDetails?.[0]?.ErrorCode ?? '');
       throw new ConflictException('Provider declined registration'+(/^\d{1,8}$/.test(code)?' (code '+code+')':'')+'. Check the invoice in ClearTax before retrying.');
@@ -96,17 +102,28 @@ export async function registerDocument(doc:ReturnType<typeof invoiceDocument>):P
 export class EInvoices {
   constructor(@Inject(MERCHANT_DATABASE) private readonly db:Pool) {}
   @Post('register-invoice')
-  issue(@Body() input:unknown,@Headers('authorization') auth?:string) {
+  async issue(@Body() input:unknown,@Headers('authorization') auth?:string) {
     const data=record(input);
-    return transaction(this.db,async client=>{
+    const submission=await transaction(this.db,async client=>{
       const [merchant,branch,register]=await deviceScope(client,uuid(data.deviceId,'device ID'),auth);
       const key=[merchant,branch,register,uuid(data.id,'receipt ID')];
-      const {rows}=await client.query('SELECT receipt,occurred_at,e_invoice FROM cash_sales WHERE merchant_id=$1 AND branch_id=$2 AND register_id=$3 AND operation_id=$4 FOR UPDATE',key);
+      const {rows}=await client.query('SELECT receipt,occurred_at,e_invoice,invoice_submission FROM cash_sales WHERE merchant_id=$1 AND branch_id=$2 AND register_id=$3 AND operation_id=$4 FOR UPDATE',key);
       if (!rows.length) throw new ConflictException('Sync the receipt before registering it');
-      if (rows[0].e_invoice) return rows[0].e_invoice;
+      if (rows[0].e_invoice) return {stamp:rows[0].e_invoice};
       const receipt=rows[0].receipt;
       if (!invoiceEnabled(merchant,receipt.receiptGstin)) throw new ConflictException('E-invoicing is disabled for this supplier');
-      const stamp=await registerDocument(invoiceDocument(receipt,rows[0].occurred_at,record(data.details)));
+      const previous=rows[0].invoice_submission;
+      if (!previous && data.details===undefined) throw new ConflictException('No saved submission. Enter the invoice details to register it.');
+      const doc=previous ?? invoiceDocument(receipt,rows[0].occurred_at,record(data.details));
+      if (!previous) await client.query('UPDATE cash_sales SET invoice_submission=$5 WHERE merchant_id=$1 AND branch_id=$2 AND register_id=$3 AND operation_id=$4',[...key,doc]);
+      return {key,doc,lookup:!!previous};
+    });
+    if ('stamp' in submission) return submission.stamp;
+    const {key,doc,lookup}=submission;
+    return transaction(this.db,async client=>{
+      const {rows:[current]}=await client.query('SELECT e_invoice FROM cash_sales WHERE merchant_id=$1 AND branch_id=$2 AND register_id=$3 AND operation_id=$4 FOR UPDATE',key);
+      if (current.e_invoice) return current.e_invoice;
+      const stamp=await registerDocument(doc,lookup);
       await client.query('UPDATE cash_sales SET e_invoice=$5 WHERE merchant_id=$1 AND branch_id=$2 AND register_id=$3 AND operation_id=$4',[...key,stamp]);
       return stamp;
     });

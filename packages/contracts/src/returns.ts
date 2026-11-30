@@ -16,7 +16,8 @@ export type ReturnReceipt = {
   crossStore?: {soldAt:string; returnedAt:string; saleBranchId:string; returnBranchId:string};
   currency: CurrencyV1;
   reason: string;
-  status: 'requested' | 'pending_refund' | 'complete' | 'failed' | 'cancelled';
+  status: 'requested' | 'pending_refund' | 'complete' | 'failed' | 'cancelled' | 'declined';
+  decline?: { reason:string; actor:string; at:string };
   lines: Array<ReturnSelection & CashLineV1 & { discountMinor: number; taxMinor: number; cessMinor?:number; creditMinor: number }>;
   replacement?: CashLineV1;
   cashRefundMinor?:number;

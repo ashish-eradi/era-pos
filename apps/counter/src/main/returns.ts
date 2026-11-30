@@ -42,7 +42,7 @@ export async function counterReturn(database: DatabaseSync, id: string, action: 
   if (receipt) {
     database.prepare(`
       UPDATE local_returns SET receipt = ? WHERE id = ?
-        AND COALESCE(json_extract(receipt,'$.status'),'requested') NOT IN ('complete','failed','cancelled')
+        AND COALESCE(json_extract(receipt,'$.status'),'requested') NOT IN ('complete','failed','cancelled','declined')
         AND (COALESCE(json_extract(receipt,'$.status'),'requested') <> 'pending_refund' OR ? <> 'requested')
     `).run(JSON.stringify(receipt),id,receipt.status);
   } else if (action === 'cancel') {

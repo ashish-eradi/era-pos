@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { discountQuote,pricedLines,catalogLine, saleTotals, gstStates } from '@era/contracts';
 import type { CatalogSnapshotV1 } from '@era/contracts';
-import type { CashState } from '../bridge';
+import type { CashState, ReceiptFilter } from '../bridge';
 
 const blankBuyer = {name:'',address:'',gstin:'',deliveryAddress:''};
 export function Checkout({ page, navigate, catalog, reloadCatalog }: { page: string; navigate: (page: string) => void; catalog?: CatalogSnapshotV1; reloadCatalog: () => Promise<void> }) {
@@ -57,6 +57,12 @@ export function Checkout({ page, navigate, catalog, reloadCatalog }: { page: str
     const timeout = window.setTimeout(() => setNotice(''), 6000);
     return () => window.clearTimeout(timeout);
   }, [notice]);
+  const [history,setHistory]=useState<{filter:ReceiptFilter;rows:CashState['receipts']}>();
+  async function findReceipts(filter:ReceiptFilter) {
+    const rows=await window.counter.searchReceipts(filter);
+    setHistory({filter,rows});
+  }
+  const visibleReceipts=history ? history.rows.slice(0,20) : state?.receipts ?? [];
   const latestReceipt = state?.receipts.find(sale => sale.operationId === lastReceipt);
   function registrationForm(sale:CashState['receipts'][number]) {
     if (!catalog?.eInvoiceEnabled || !sale.payload.buyer?.gstin || sale.registration) return null;
@@ -64,8 +70,9 @@ export function Checkout({ page, navigate, catalog, reloadCatalog }: { page: str
     return <RegisterInvoice key={sale.operationId} busy={busy} issue={details=>void run(async()=>{
       const updated=await window.counter.registerInvoice(sale.operationId,details);
       setState(updated);
-      const stamp=updated.receipts.find(row=>row.operationId===sale.operationId)?.registration;
-      setNotice(details.road && !stamp?.ewayNumber ? 'IRN registered. Check the outstanding e-way bill in ClearTax.' : 'E-invoice registered.');
+      if (history) await findReceipts(history.filter);
+      const stamp=(await window.counter.searchReceipts({id:sale.operationId}))[0]?.registration;
+      setNotice(stamp?.ewayOutstanding ? 'IRN registered. Check the outstanding e-way bill in ClearTax.' : 'E-invoice registered.');
     })}/>;
   }
   const pending = state?.pending ?? 0;
@@ -415,25 +422,32 @@ export function Checkout({ page, navigate, catalog, reloadCatalog }: { page: str
       </div>
       {page === 'Sell' && lastReceipt && <>{latestReceipt && <><SaleReceipt sale={latestReceipt}/>{registrationForm(latestReceipt)}<SendReceipt key={lastReceipt} id={lastReceipt}/></>}<button disabled={busy} onClick={() => void run(() => window.counter.printReceipt(lastReceipt,true))}>Print receipt</button><button onClick={() => {setLastReceipt('');setNotice('');searchInput.current?.focus();}}>Next sale</button></>}
       <div className="panel" hidden={page !== 'Receipts'}>
-      {!state.receipts.length && <p className="empty-state">No saved receipts yet.</p>}
-      {state.receipts.length > 0 && <><h3>Recent receipts</h3><ul>{state.receipts.map((sale) => <li key={sale.operationId}>
-        {new Date(sale.occurredAt).toLocaleString()} · {money(saleTotals(sale.payload.lines,sale.payload.discountMinor).total, sale.payload.currency)} · {sale.status}{' '}
-        <button disabled={busy} onClick={() => void run(() => window.counter.printReceipt(sale.operationId))}>
-          {sale.operationId === lastReceipt ? 'Print receipt' : 'Reprint receipt'}
-        </button>
-        {state.shift && <button onClick={() => {setReturnId(sale.operationId); navigate("Returns");}}>Start return</button>}
-        <details><summary>Receipt details</summary>
-          <SaleReceipt sale={sale}/>{registrationForm(sale)}<SendReceipt id={sale.operationId}/>
-        </details>
-      </li>)}</ul></>}
-      <form onSubmit={(event) => {
+      <form onSubmit={event=>{
         event.preventDefault();
-        const id = String(new FormData(event.currentTarget).get('receipt')).trim();
-        void run(() => window.counter.printReceipt(id));
+        const fields=new FormData(event.currentTarget);
+        const amount=String(fields.get('amount') ?? '');
+        void run(()=>findReceipts({id:String(fields.get('receipt')).trim(),date:String(fields.get('date')),
+          ...(amount && {amountMinor:Math.round(Number(amount)*100)})}));
       }}>
-        <label>Find an older receipt<input name="receipt" required /></label>
-        <button disabled={busy}>Print by receipt ID</button>
+        <label>Receipt ID<input name="receipt" maxLength={80}/></label>
+        <label>Business date<input name="date" type="date"/></label>
+        <label>Amount ({currency})<input name="amount" type="number" min="0" step="0.01"/></label>
+        <button disabled={busy}>Search receipts</button>
+        {history && <button type="reset" onClick={()=>setHistory(undefined)}>Show recent receipts</button>}
       </form>
+      <h3>{history ? 'Matching receipts' : 'Recent receipts'}</h3>
+      {!visibleReceipts.length && <p className="empty-state">{history ? 'No matching receipts.' : 'No saved receipts yet.'}</p>}
+      {visibleReceipts.map(sale=><details key={sale.operationId}><summary>
+        {new Date(sale.occurredAt).toLocaleString(undefined,{timeZone:catalog?.timezone})} &middot; {money(saleTotals(sale.payload.lines,sale.payload.discountMinor).total,sale.payload.currency)} &middot; {sale.registerId} &middot; {sale.status} &middot; {sale.operationId}
+      </summary>
+        <SaleReceipt sale={sale}/>{registrationForm(sale)}<SendReceipt id={sale.operationId}/>
+        <button disabled={busy} onClick={()=>void run(()=>window.counter.printReceipt(sale.operationId))}>Reprint receipt</button>
+        {state.shift && <button onClick={()=>{setReturnId(sale.operationId);navigate('Returns');}}>Start return</button>}
+      </details>)}
+      {history && <nav aria-label="Receipt pages">
+        <button disabled={busy || !history.filter.offset} onClick={()=>void run(()=>findReceipts({...history.filter,offset:(history.filter.offset ?? 0)-20}))}>Previous page</button>
+        <button disabled={busy || history.rows.length<=20} onClick={()=>void run(()=>findReceipts({...history.filter,offset:(history.filter.offset ?? 0)+20}))}>Next page</button>
+      </nav>}
     </div></>}
     {page === "Returns" && <Returns initialId={returnId} open={!!state?.shift} />}
   </section>;

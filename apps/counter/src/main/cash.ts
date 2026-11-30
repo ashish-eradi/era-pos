@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { pricedLines,discountQuote,validQuantity,validCardReference,cashAmount, catalogLine, saleTotals, isCashReceiptV1 } from '@era/contracts';
 import type { CashReceiptV1, SyncAcknowledgementV1, SyncRequestV1 } from '@era/contracts';
-import type { CashInput, CashState } from '../bridge';
+import type { CashInput, CashState, ReceiptFilter } from '../bridge';
 import { cachedCatalog, checkCustomer } from './catalog';
 import { apiUrl, catalogCredential, pairing } from './pairing';
 import { cashFromReturns } from './returns';
@@ -42,19 +42,48 @@ function atomic<T>(database: DatabaseSync, work: () => T): T {
   }
 }
 
-export function cashState(database: DatabaseSync): CashState {
-  const identity = pairing(database);
-  if (!identity) return { receipts: [], queue: [], parked: [], pending: 0, rejected: 0 };
-  const shift = openShift(database, identity.registerId);
-  const receipts = database.prepare(`
+function receiptRows(database: DatabaseSync, identity: { registerId:string }, filter:ReceiptFilter, limit:number) {
+  const conditions:string[]=[];
+  const params:(string|number)[]=[];
+  const {id,date,amountMinor,offset=0}=filter;
+  if (!Number.isSafeInteger(offset) || offset<0) throw new Error('Invalid receipt page');
+  if (id) {
+    if (typeof id!=='string' || id.length>80) throw new Error('Invalid receipt ID');
+    conditions.push('AND instr(lower(r.id), lower(?)) > 0');
+    params.push(id);
+  }
+  if (amountMinor!==undefined) {
+    if (!cashAmount(amountMinor)) throw new Error('Invalid receipt amount');
+    conditions.push('AND r.total_minor=?');
+    params.push(amountMinor);
+  }
+  if (date) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('Enter a business date');
+    const formatter=new Intl.DateTimeFormat('sv-SE',{timeZone:cachedCatalog(database)?.timezone});
+    database.function('receipt_business_day',value=>formatter.format(new Date(String(value))));
+    conditions.push("AND receipt_business_day(json_extract(r.envelope,'$.occurredAt'))=?");
+    params.push(date);
+  }
+  return database.prepare(`
     SELECT r.registration,r.envelope, COALESCE(o.status, CASE WHEN r.rejection_reason IS NULL THEN 'synced' ELSE 'rejection reviewed' END) AS sync_status FROM cash_receipts r
-    LEFT JOIN cash_outbox o ON o.id = r.id WHERE r.register_id = ? ORDER BY r.rowid DESC LIMIT 50
-  `).all(identity.registerId).map((row) => {
+    LEFT JOIN cash_outbox o ON o.id = r.id WHERE r.register_id = ? ${conditions.join(' ')} ORDER BY r.rowid DESC LIMIT ? OFFSET ?
+  `).all(identity.registerId,...params,limit,offset).map((row) => {
     const operation = JSON.parse(String(row.envelope)) as Envelope;
     const { approval: _approval, ...display } = operation.payload;
     void _approval;
     return { ...operation, payload: display, status: String(row.sync_status),registration:row.registration ? JSON.parse(String(row.registration)) : undefined };
   });
+}
+
+export function searchReceipts(database:DatabaseSync,filter:ReceiptFilter) {
+  return receiptRows(database,register(database),filter,21);
+}
+
+export function cashState(database: DatabaseSync): CashState {
+  const identity = pairing(database);
+  if (!identity) return { receipts: [], queue: [], parked: [], pending: 0, rejected: 0 };
+  const shift = openShift(database, identity.registerId);
+  const receipts = receiptRows(database,identity,{},50);
   const counts = database.prepare(`
     SELECT status, count(*) AS count FROM cash_outbox o JOIN cash_receipts r ON r.id = o.id
     WHERE r.register_id = ? GROUP BY status
@@ -311,7 +340,7 @@ export async function sendReceipt(db:DatabaseSync,id:string,channel:'sms'|'email
     throw new Error(body.message || 'Could not send receipt');
   }
 }
-export async function registerInvoice(db:DatabaseSync,id:string,details:import('@era/contracts').RegistrationDetails) {
+export async function registerInvoice(db:DatabaseSync,id:string,details?:import('@era/contracts').RegistrationDetails) {
   const identity=register(db);
   receiptToPrint(db,id);
   const response=await post(db,'/v1/devices/register-invoice',{deviceId:identity.deviceId,id,details},20000);

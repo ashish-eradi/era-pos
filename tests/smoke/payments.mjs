@@ -347,6 +347,20 @@ export async function checkPayments(port, connectionString, provider) {
     const remoteDraft = createReturn(crossSaleId,'damaged',{deviceId:otherDevice,shiftId:otherShift});
     const localDraft = createReturn(crossSaleId,'sellable');
     await call('devices/returns',201,localDraft);
+    const declinedDraft={...remoteDraft,id:randomUUID()};
+    await call('devices/returns',201,declinedDraft,otherProof);
+    const declinePath=receivingPath+'/returns/'+declinedDraft.id+'/decline';
+    const reason={reason:'Item does not match the receipt'};
+    await call(declinePath,404,reason,managerToken);
+    const beforeDecline=(await call(receivingInventory,200,undefined,token)).items;
+    const decision=await call(declinePath,201,reason,token);
+    assert.equal(decision.status,'declined');
+    assert.equal(decision.decline.actor,'owner');
+    assert.ok(Date.parse(decision.decline.at));
+    assert.deepEqual(await call(declinePath,201,reason,token),decision);
+    assert.equal((await call('devices/returns',201,{deviceId:otherDevice,id:declinedDraft.id,action:'get'},otherProof)).decline.reason,reason.reason);
+    assert.deepEqual((await call(receivingInventory,200,undefined,token)).items,beforeDecline);
+    assert.equal((await db.query('SELECT 1 FROM upi_refunds WHERE merchant_id=$1 AND id=$2',[merchant,declinedDraft.id])).rowCount,0);
     const quote = await call('devices/returns',201,remoteDraft,otherProof);
     assert.deepEqual(quote.crossStore,{soldAt:'Store',returnedAt:'Second store',saleBranchId:branch,returnBranchId:receivingBranch});
     assert.equal(quote.creditMinor,12000);
@@ -416,6 +430,17 @@ export async function checkPayments(port, connectionString, provider) {
     assert.equal((await call(`${invoicePath}/renew`, 201, renewal, finance)).replayed, true);
     assert.equal((await call(`merchants/${merchant}/subscription`, 200, undefined, token)).status, 'active');
     await call('devices/returns', 201, { deviceId, id: concurrent.id, action: 'cancel' });
+    const race=createReturn(queued.operationId,'sellable',{shiftId:randomUUID()});
+    await call('devices/returns',201,race);
+    const outcomes=await Promise.all(['approve','decline'].map(async action=>{
+      const response=await fetch(api+'/'+returns+'/'+race.id+'/'+action,{method:'POST',
+        headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({reason:'Manager review'})});
+      return {status:response.status,body:await response.json()};
+    }));
+    const final=await call('devices/returns',201,{deviceId,id:race.id,action:'get'});
+    assert.ok(['complete','declined'].includes(final.status));
+    assert.equal(outcomes[0].body.status,final.status);
+    assert.equal(outcomes[1].status,final.status==='declined'?201:409);
     const revoke = `${billing}/registers/${register}/revoke`;
     await call(revoke, 409, { reason: 'Test device missing' }, admin);
     await call(revoke, 201, { reason: 'Test device missing', acknowledgeUnsyncedRisk: true }, admin);
