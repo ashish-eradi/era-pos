@@ -2,22 +2,38 @@
 
 /* Platform & Support Consoles */
 .console {
-  max-width: 72rem;
-  margin: auto;
-  padding: clamp(1.2rem, 2.8vw, 2.5rem);
-  border-radius: var(--r-xl);
-  background: var(--card);
-  border: 1px solid var(--line);
-  box-shadow: var(--shadow-md);
+  min-width: 0;
   display: grid;
-  gap: 1.25rem;
+  gap: 1rem;
 }
 .console > h2 {
-  padding: 1.25rem 1.5rem;
-  background: linear-gradient(135deg, var(--deep) 0%, var(--deep-2) 100%);
-  color: #ffffff;
-  border-radius: var(--r-md);
   margin: 0;
+  padding: .95rem 1.2rem;
+  border-left: 4px solid var(--pine);
+  border-bottom: 1px solid var(--line);
+  background: var(--card);
+}
+.staff-entry {
+  width: min(100%,32rem);
+  margin: clamp(1rem,7vh,5rem) auto;
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--card);
+  box-shadow: var(--shadow-md);
+}
+.staff-entry h1 { background: var(--deep); color: white; border-left: 6px solid var(--lime); margin: 0; padding: 1.35rem 1.5rem; }
+.staff-entry form, .staff-entry > p { margin: 1.5rem; }
+.staff-entry fieldset { border: 0; padding: 0; box-shadow: none; }
+.staff-entry button { width: 100%; }
+.mast form fieldset { border: 0; padding: 0; margin: 0; box-shadow: none; background: transparent; }
+.mast form legend { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+.console .metric-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,12rem),1fr)); gap: .7rem; }
+.console .metric { display: grid; gap: .35rem; border: 1px solid var(--line); border-top: 3px solid var(--pine); padding: .9rem 1.1rem; background: var(--card); }
+.console .metric span { color: var(--muted); }
+.console .metric strong { font-size: 1.7rem; }
+@media (max-width: 600px) {
+  .console .metric-grid { grid-template-columns: 1fr 1fr !important; }
 }
 .console .tabs {
   margin: 0;

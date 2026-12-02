@@ -1,3 +1,4 @@
+import { currencyFormatter } from '@era/ui';
 import { useState } from 'react';
 import { Download, FileSpreadsheet, FileCode2, ChevronDown, ChevronUp } from 'lucide-react';
 import { AlertBanner, Badge, Card, EmptyState, KpiCard, SkeletonBlock } from '@era/ui';
@@ -162,7 +163,7 @@ export function DailyClose({
   const [tallyOpen, setTallyOpen] = useState(false);
   const [expandedShift, setExpandedShift] = useState('');
 
-  const money = (value: unknown) => report && new Intl.NumberFormat(undefined, { style: 'currency', currency: report.currency }).format(Number(value) / 100);
+  const money = (value: unknown) => report && currencyFormatter(report.currency).format(Number(value) / 100);
   const totals = new Map<string, number>();
   for (const reg of report?.registers ?? []) totals.set(String(reg.id), 0);
   for (const sale of report?.sales ?? []) {

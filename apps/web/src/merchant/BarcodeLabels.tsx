@@ -1,3 +1,4 @@
+import { currencyFormatter } from '@era/ui';
 import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import JsBarcode from 'jsbarcode';
@@ -152,7 +153,7 @@ export function BarcodeLabels({ items }: { items: LabelItem[] }) {
                       <span className="label-sku">{item.sku}</span>
                       {item.currency && (
                         <span className="label-price">
-                          {new Intl.NumberFormat(undefined, { style: 'currency', currency: item.currency }).format(item.priceMinor / 100)}
+                          {currencyFormatter(item.currency).format(item.priceMinor / 100)}
                         </span>
                       )}
                     </div>

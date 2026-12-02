@@ -1,3 +1,4 @@
+import { currencyFormatter } from '@era/ui';
 import { useState } from 'react';
 import { Receipt, ChevronDown, ChevronUp } from 'lucide-react';
 import type { CashReceiptV1 } from '@era/contracts';
@@ -26,7 +27,7 @@ export function CashSales({ path, token }: { path: string; token: string }) {
       ) : (
         <div className="era-stack" style={{ gap: '0.65rem' }}>
           {sales.map((sale) => {
-            const money = (amount: number) => new Intl.NumberFormat(undefined, { style: 'currency', currency: sale.receipt.currency }).format(amount / 100);
+            const money = (amount: number) => currencyFormatter(sale.receipt.currency).format(amount / 100);
             const active = expanded === sale.id;
             const tenderLabel =
               sale.receipt.tender === 'card'

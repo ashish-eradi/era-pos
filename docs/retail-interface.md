@@ -29,3 +29,9 @@ Give staff a single sign-in panel. After login place authorised Operations and S
 ## Acceptance
 
 Exercise a scan-to-payment sale, quantity correction, shift close, offline replay, and customer display. Check merchant sign-in, mobile navigation, branch switching, staff roles, and print-label decoding. Review the billing layout at 1024 and 1366 pixels, the merchant layout at 390 pixels, and both themes. A shop-floor pilot should measure time to locate a product, correct a bill, and confirm the tender.
+
+## Screen previews
+
+These screens use demonstration sales and register data.
+
+[Billing counter at 1366 ? 768](retail-interface/billing-counter.png) ? [Store overview](retail-interface/store-overview.png) ? [Store overview in dark mode](retail-interface/store-overview-dark.png)

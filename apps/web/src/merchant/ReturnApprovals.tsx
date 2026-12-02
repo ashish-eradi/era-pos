@@ -1,3 +1,4 @@
+import { currencyFormatter } from '@era/ui';
 import { useState } from 'react';
 import { RefreshCw, Undo2, ChevronDown, ChevronUp } from 'lucide-react';
 import { returnTenderLabel } from '@era/contracts';
@@ -85,7 +86,7 @@ export function ReturnApprovals({ path, token }: { path: string; token: string }
                         )}
                         <p style={{ margin: 0, fontWeight: 700 }}>
                           {item.tender === 'credit' ? 'Khata adjustment' : item.differenceMinor < 0 ? 'Refund' : 'Collect'}{' '}
-                          {new Intl.NumberFormat(undefined, { style: 'currency', currency: item.currency }).format(Math.abs(item.differenceMinor) / 100)} &middot;{' '}
+                          {currencyFormatter(item.currency).format(Math.abs(item.differenceMinor) / 100)} &middot;{' '}
                           {returnTenderLabel(item)}
                         </p>
                         {item.decline && <AlertBanner tone="err">Decline reason: {item.decline.reason}</AlertBanner>}

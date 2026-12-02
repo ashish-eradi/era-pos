@@ -1,8 +1,9 @@
+import { currencyFormatter } from '@era/ui';
 import { useState } from 'react';
 import { RefreshCw, AlertTriangle, ArrowUpRight, CheckCircle2 } from 'lucide-react';
 import { AlertBanner, Badge, Card, EmptyState, KpiCard, SkeletonBlock } from '@era/ui';
 import { useMerchantData } from './useMerchantData';
-import { SalesChart } from './SalesChart';
+import { SalesChart, tenderColors } from './SalesChart';
 
 type Ranked = { name: string; sku?: string; amount: string; quantity: number };
 type Report = {
@@ -18,7 +19,7 @@ const dayMs = 86400000;
 const iso = (time: number) => new Date(time).toISOString().slice(0, 10);
 
 function Ranking({ rows, currency }: { rows: Ranked[]; currency: string }) {
-  const format = new Intl.NumberFormat(undefined, { style: 'currency', currency });
+  const format = currencyFormatter(currency);
   if (!rows.length) return <EmptyState title="No sales in this range" description="Completed receipts for the selected dates will appear here." />;
   return (
     <div className="era-table-wrap">
@@ -62,7 +63,7 @@ export function Overview({
   stock?: StockAlert[];
   stockError?: string;
 }) {
-  const [preset, setPreset] = useState('Last 7 days');
+  const [preset, setPreset] = useState('Today');
   const [from, setFrom] = useState(iso(Date.parse(date) - 6 * dayMs));
   const [to, setTo] = useState(date);
   const [showDaily, setShowDaily] = useState(false);
@@ -71,6 +72,7 @@ export function Overview({
   const first =
     preset === 'Custom range'
       ? from
+      : preset === 'Today' ? date
       : preset === 'This month'
         ? date.slice(0, 8) + '01'
         : iso(now - dayMs * (preset === 'This week' ? (new Date(now).getUTCDay() + 6) % 7 : 6));
@@ -83,6 +85,7 @@ export function Overview({
   const days = valid ? Array.from({ length: span + 1 }, (_, i) => iso(Date.parse(first) + i * dayMs)) : [];
   const totals = new Map<string, number>();
   const hours = Array.from({ length: 24 }, () => 0);
+  const hourlySales = Array<number>(24).fill(0);
   const mix = { cash: 0, upi: 0, credit: 0, card: 0 };
   let count = 0;
 
@@ -91,9 +94,10 @@ export function Overview({
     totals.set(bucket.day, (totals.get(bucket.day) ?? 0) + amount);
     mix[bucket.tender] += amount;
     hours[bucket.hour] += bucket.count;
+    hourlySales[bucket.hour] += amount;
     count += bucket.count;
   }
-  const format = new Intl.NumberFormat(undefined, { style: 'currency', currency: data?.currency ?? 'INR' });
+  const format = currencyFormatter(data?.currency ?? 'INR');
   const totalGross = mix.cash + mix.upi + mix.credit + mix.card;
 
   return (
@@ -103,7 +107,7 @@ export function Overview({
           <label>
             Reporting period
             <select value={preset} onChange={(e) => setPreset(e.target.value)}>
-              {['Last 7 days', 'This week', 'This month', 'Custom range'].map((p) => (
+              {['Today', 'Last 7 days', 'This week', 'This month', 'Custom range'].map((p) => (
                 <option key={p}>{p}</option>
               ))}
             </select>
@@ -154,14 +158,16 @@ export function Overview({
 
           <div className="report-grid">
             <Card
-              title="Daily sales"
+              title={span === 0 ? 'Sales during the day' : 'Daily sales'}
               actions={
                 <button type="button" className="btn-ghost btn-sm" onClick={() => setShowDaily((v) => !v)}>
                   {showDaily ? 'Hide daily amounts' : 'Daily amounts'}
                 </button>
               }
             >
-              <SalesChart type="line" title="Daily sales" labels={days} values={days.map((day) => totals.get(day) ?? 0)} currency={data.currency} />
+              <SalesChart type="line" title={span === 0 ? 'Sales by hour' : 'Daily sales'}
+                labels={span === 0 ? hourlySales.map((_,hour) => String(hour).padStart(2,'0') + ':00') : days}
+                values={span === 0 ? hourlySales : days.map(day => totals.get(day) ?? 0)} currency={data.currency} />
               {showDaily && (
                 <div className="era-table-wrap" style={{ marginTop: '0.85rem', maxHeight: '14rem', overflowY: 'auto' }}>
                   <table>
@@ -191,10 +197,12 @@ export function Overview({
                 <EmptyState title="No payments yet" description="Tender breakdown appears once sales sync." />
               )}
               <div className="era-row" style={{ marginTop: '0.85rem', justifyContent: 'space-between', fontSize: '0.85rem' }}>
-                <span>Cash <strong>{format.format(mix.cash)}</strong></span>
-                <span>UPI <strong>{format.format(mix.upi)}</strong></span>
-                <span>Khata <strong>{format.format(mix.credit)}</strong></span>
-                <span>Card <strong>{format.format(mix.card)}</strong></span>
+                {(['cash','upi','credit','card'] as const).map((method,index) => (
+                  <span key={method} className="tender-key">
+                    <i aria-hidden="true" style={{background:tenderColors[index]}} />
+                    {{cash:'Cash',upi:'UPI',credit:'Khata',card:'Card'}[method]} <strong>{format.format(mix[method])}</strong>
+                  </span>
+                ))}
               </div>
             </Card>
 
@@ -204,11 +212,12 @@ export function Overview({
                   <div
                     key={h}
                     style={{
-                      backgroundColor: `rgba(17, 77, 64, ${0.06 + (0.64 * n) / Math.max(1, ...hours)})`,
+                      backgroundColor: n > Math.max(1,...hours) * .55 ? 'var(--pine)' :
+                        `rgba(35, 78, 181, ${0.06 + (0.4 * n) / Math.max(1, ...hours)})`,
                       color: n > Math.max(1, ...hours) * 0.55 ? '#ffffff' : 'var(--ink)',
                     }}
                   >
-                    <small style={{ color: 'inherit', opacity: 0.78 }}>{String(h).padStart(2, '0')}:00</small>
+                    <small style={{ color: 'inherit' }}>{String(h).padStart(2, '0')}:00</small>
                     <b>{n}</b>
                   </div>
                 ))}

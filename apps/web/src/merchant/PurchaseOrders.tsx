@@ -1,3 +1,4 @@
+import { currencyFormatter } from '@era/ui';
 import { useState } from 'react';
 import { PackagePlus, Download, XCircle, ChevronDown, ChevronUp } from 'lucide-react';
 import { Badge, Card, EmptyState } from '@era/ui';
@@ -18,7 +19,7 @@ type Props = { branchPath: string; branchName: string; token: string; items: Pro
 const labels = { open: 'Open', partial: 'Partially received', received: 'Received', cancelled: 'Cancelled' };
 
 function downloadOrder(order: PurchaseOrder, branchName: string) {
-  const money = (amount: number) => new Intl.NumberFormat(undefined, { style: 'currency', currency: order.currency }).format(amount / 100);
+  const money = (amount: number) => currencyFormatter(order.currency).format(amount / 100);
   const content = [
     'Purchase order ' + order.reference,
     'Branch: ' + branchName,
@@ -132,7 +133,7 @@ export function PurchaseOrders({ branchPath, branchName, token, items, orders, c
         {orders.map((order) => {
           const isOpen = order.status === 'open' || order.status === 'partial';
           const remaining = order.lines.filter((line) => line.received < line.quantity);
-          const money = (amount: number) => new Intl.NumberFormat(undefined, { style: 'currency', currency: order.currency }).format(amount / 100);
+          const money = (amount: number) => currencyFormatter(order.currency).format(amount / 100);
           const active = expanded === order.id;
 
           return (

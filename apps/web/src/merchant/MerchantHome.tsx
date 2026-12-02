@@ -75,6 +75,12 @@ function allowedSections(role?: string) {
   ];
 }
 
+const navigationGroups = [
+  { title: 'Daily work', items: ['Overview', 'Sales', 'Customers', 'Returns'] },
+  { title: 'Stock and selling', items: ['Catalog', 'Inventory', 'Discounts', 'Payments'] },
+  { title: 'Store settings', items: ['Team and registers', 'Receipt settings', 'Subscription', 'Integrations', 'Support'] },
+];
+
 function readHashParams() {
   const query = location.hash.split('?')[1] ?? '';
   const params = new URLSearchParams(query);
@@ -82,6 +88,7 @@ function readHashParams() {
 }
 
 export function MerchantHome() {
+  const [entry, setEntry] = useState('Sign in');
   const [menu, setMenu] = useState(false);
   const [session, setSession] = useState(savedSession);
   const initialHash = readHashParams();
@@ -177,6 +184,7 @@ export function MerchantHome() {
 
   function clearSession() {
     setSession(undefined);
+    setEntry('Sign in');
     setSection('Overview');
     setBranches([]);
     setRegisters([]);
@@ -209,23 +217,22 @@ export function MerchantHome() {
   return (
     <section className={session ? 'merchant-shell' : 'access-shell'} aria-labelledby="merchant-title">
       {!session && (
-        <div className="access-cover">
-          <div className="store-art" aria-hidden="true"><i /><b /><em /></div>
-          <div>
-            <Badge state="info">India &amp; US Retail POS</Badge>
-            <h2 id="merchant-title">Merchant<br />workspace</h2>
-            <p style={{ margin: '0.8rem 0 0', color: 'rgba(243,247,218,0.85)', maxWidth: '30ch', fontSize: '0.96rem' }}>
-              Unified catalog, GST billing, Khata credit, UPI reconciliation, and real-time multi-branch inventory.
-            </p>
-          </div>
-        </div>
+        <header className="access-cover">
+          <Store size={27} aria-hidden="true" />
+          <h1 id="merchant-title">Store Admin</h1>
+        </header>
       )}
 
       {!session ? (
         <div className="access-form">
           {failure && <AlertBanner tone="err">{failure}</AlertBanner>}
-          <StoreLogin enter={enter} />
-          <Action
+          <nav className="entry-nav" aria-label="Store access">
+            {['Sign in', 'Invitation', 'New store'].map(name => (
+              <button key={name} type="button" aria-current={entry === name ? 'page' : undefined} onClick={() => setEntry(name)}>{name}</button>
+            ))}
+          </nav>
+          {entry === 'Sign in' && <StoreLogin enter={enter} />}
+          {entry === 'Invitation' && <Action
             title="Accept invitation"
             pendingLabel="Signing in…"
             description="Enter the single-use invitation code shared by your ERA onboarding operator or store owner."
@@ -236,8 +243,8 @@ export function MerchantHome() {
             }}
           >
             <Field name="code" label="Invitation code" type="password" />
-          </Action>
-          <Signup enter={enter} />
+          </Action>}
+          <div hidden={entry !== 'New store'}><Signup enter={enter} /></div>
         </div>
       ) : (
         <>
@@ -250,21 +257,27 @@ export function MerchantHome() {
               <Badge state="synced">{session.role}</Badge>
             </div>
             <nav className="tabs" aria-label="Merchant sections">
-              {visibleSections.map((name) => (
-                <button
-                  key={name}
-                  aria-current={section === name ? 'page' : undefined}
-                  onClick={() => { setSection(name); setMenu(false); }}
-                >
-                  <SectionIcon name={name} />
-                  {name}
-                  {name === 'Inventory' && !!stock.data?.length && (
-                    <span className="stock-count" aria-label={`${stock.data.length} low-stock items`}>
-                      {stock.data.length}
-                    </span>
-                  )}
-                </button>
-              ))}
+              {navigationGroups.map(group => {
+                const items = group.items.filter(item => visibleSections.includes(item));
+                return items.length > 0 && <div className="nav-group" key={group.title}>
+                  <h3>{group.title}</h3>
+                  {items.map(name => (
+                    <button
+                      key={name}
+                      aria-current={section === name ? 'page' : undefined}
+                      onClick={() => { setSection(name); setMenu(false); }}
+                    >
+                      <SectionIcon name={name} />
+                      {name}
+                      {name === 'Inventory' && !!stock.data?.length && (
+                        <span className="stock-count" aria-label={`${stock.data.length} low-stock items`}>
+                          {stock.data.length}
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </div>;
+              })}
             </nav>
             <Action title="Sign out" run={async () => {
               await request('store-login/sign-out',session.token,{});
