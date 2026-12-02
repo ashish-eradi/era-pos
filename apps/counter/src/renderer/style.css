@@ -650,3 +650,38 @@ html[data-theme="dark"] .product-tile strong { color: var(--lime); }
   .product-tile > small { grid-column: 1; }
 }
 @media (max-width: 820px) { .lock-shell { grid-template-columns: 1fr; } }
+
+/* Sell workspace */
+.counter-mast .counter-chip { max-width: 18rem; overflow: hidden; display: block; text-overflow: ellipsis; white-space: nowrap; }
+.counter-mast .cashier-session-bar span { max-width: min(32vw, 18rem); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shift-start { display: grid; grid-template-columns: minmax(0,.9fr) minmax(0,1.1fr); max-width: 60rem; margin: clamp(.75rem,3vw,2rem) auto; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--card); box-shadow: var(--shadow-md); }
+.shift-context, .shift-float { padding: clamp(1.25rem,3.4vw,2.8rem); }
+.shift-context { color: white; background: var(--deep); border-top: 4px solid var(--lime); }
+.shift-context > svg { color: var(--lime); margin-bottom: 1rem; }
+.shift-context h3, .shift-float h3 { margin: 0; font-size: clamp(1.35rem,2.4vw,1.8rem); line-height: 1.18; }
+.shift-context dl { margin: 1.6rem 0 0; }
+.shift-context dl div { display: flex; justify-content: space-between; gap: 1rem; align-items: baseline; padding: .65rem 0; border-top: 1px solid #ffffff38; }
+.shift-context dt { color: #c4d1e3; }
+.shift-context dd { margin: 0; font-weight: 650; }
+.shift-float { display: grid; gap: 1rem; align-content: center; }
+.shift-float p { color: var(--muted); margin: .45rem 0 0; }
+.sell-section-title { display: flex; align-items: center; gap: .55rem; }
+.catalog-pane > .sell-section-title { grid-column: 1 / -1; }
+.sell-section-title h3 { margin: 0; font-size: 1.04rem; }
+.sell-section-title small { font-size: .78rem; color: var(--muted); font-weight: 500; }
+.sell-section-title > svg { color: var(--pine); flex: none; }
+.sell-grid .bill-workspace { border: 0; background: transparent; box-shadow: none; gap: .75rem; overflow: visible; }
+.bill-workspace > .catalog-pane, .bill-workspace > .bill-paper { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow-xs); overflow: hidden; }
+.catalog-pane { padding: .85rem; gap: .7rem; }
+.catalog-browser { min-width: 0; }
+.bill-paper .basket-head { border-left: 0; border-bottom: 1px solid var(--line); padding: .8rem; }
+.bill-paper .empty-cart { border: 0; margin: .7rem; padding: 1rem; background: var(--surface-2); border-radius: var(--r-sm); }
+@media (min-width: 720px) {
+  .counter-mast { display: flex; flex-direction: row; justify-content: space-between; }
+  .counter-mast-meta { justify-content: flex-end; }
+}
+@media (max-width: 600px) {
+  .shift-start { grid-template-columns: 1fr; }
+  .shift-context > svg { display: none; }
+  .shift-context dl { margin-top: .75rem; }
+}

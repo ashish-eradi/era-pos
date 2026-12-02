@@ -117,8 +117,8 @@ function Counter() {
       <header className="mast counter-mast">
         <span className="brand">ERA POS</span>
         <div className="counter-mast-meta">
-          <span className="counter-chip">
-            {paired ? `Branch ${paired.branchId} · Register ${paired.registerId}` : 'Register setup'}
+          <span className="counter-chip" title={paired && `Branch ${paired.branchId} · Register ${paired.registerId}`}>
+            {paired ? catalog?.merchantName || 'Paired register' : 'Register setup'}
           </span>
           {paired && access.active && (
             <div className="cashier-session-bar">
