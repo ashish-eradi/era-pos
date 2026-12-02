@@ -133,7 +133,7 @@ export function Returns({ open, initialId }: { open: boolean; initialId: string 
                 const difference = receipt?.differenceMinor ?? 0;
                 const amount =
                   receipt &&
-                  new Intl.NumberFormat(undefined, { style: 'currency', currency: receipt.currency }).format(Math.abs(difference) / 100);
+                  new Intl.NumberFormat(receipt.currency === 'INR' ? 'en-IN' : undefined, { style: 'currency', currency: receipt.currency }).format(Math.abs(difference) / 100);
                 return (
                   <article key={draft.id} className="era-card" style={{ padding: '1rem' }}>
                     <div className="era-between" style={{ marginBottom: '0.5rem' }}>

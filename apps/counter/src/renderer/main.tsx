@@ -146,18 +146,18 @@ function Counter() {
         </div>
       </header>
 
-      <main className="canvas">
+      <main className={paired && access.active ? "canvas register-layout" : "canvas"}>
         {paired && !access.active && (
           <section className="lock-shell" aria-labelledby="unlock-title">
             <div className="lock-hero">
               <div>
                 <Badge state="info">Cashier Handover</Badge>
                 <h2 id="unlock-title">Unlock counter</h2>
-                <p style={{ margin: 0, color: 'rgba(243,247,218,0.85)', fontSize: '0.94rem' }}>
+                <p style={{ margin: 0, color: 'rgba(255,255,255,0.92)', fontSize: '0.94rem' }}>
                   Register {paired.registerId} · Branch {paired.branchId}
                 </p>
               </div>
-              <div style={{ fontSize: '0.88rem', color: 'rgba(243,247,218,0.8)' }}>
+              <div style={{ fontSize: '0.88rem', color: 'rgba(255,255,255,0.85)' }}>
                 <p style={{ margin: '0 0 0.65rem' }}>
                   Enter your 6-digit staff PIN to resume checkout. Counter auto-locks after 5 minutes of inactivity.
                 </p>
@@ -257,6 +257,7 @@ function Counter() {
           </div>
         )}
 
+        <div className="register-content">
         <div className="setup-grid" hidden={!setup && page !== 'Register'}>
           <section aria-labelledby="storage-title">
             <h2 id="storage-title"><HardDrive size={18} aria-hidden="true" /> Local storage</h2>
@@ -315,6 +316,7 @@ function Counter() {
         {access.active && schemaReady && page === 'Register' && (
           <Maintenance readyForRecovery={!!paired && authorized} />
         )}
+        </div>
       </main>
     </>
   );
