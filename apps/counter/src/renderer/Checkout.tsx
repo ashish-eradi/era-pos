@@ -1,3 +1,4 @@
+import { ProductLookup } from './ProductLookup';
 import { SendReceipt } from './SendReceipt';
 import { RegisterInvoice } from './RegisterInvoice';
 import { SaleReceipt } from '../SaleReceipt';
@@ -42,9 +43,7 @@ export function Checkout({
   const searchInput = useRef<HTMLInputElement>(null);
   const shiftForm = useRef<HTMLFormElement>(null);
   const saleForm = useRef<HTMLFormElement>(null);
-  const [category, setCategory] = useState<string | null>(null);
-  const [query, setQuery] = useState('');
-  const [browseOverride, setBrowseOverride] = useState<boolean>();
+  const [browsing, setBrowsing] = useState(false);
   const [operationId, setOperationId] = useState<string>(() => crypto.randomUUID());
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
@@ -151,7 +150,7 @@ export function Checkout({
 
   useEffect(() => {
     const shortcuts = (event: KeyboardEvent) => {
-      if (clearDialog.current?.open || page === 'Locked' || busy || event.repeat || event.ctrlKey || event.altKey || event.metaKey || event.isComposing) return;
+      if (document.querySelector("dialog[open]") || page === 'Locked' || busy || event.repeat || event.ctrlKey || event.altKey || event.metaKey || event.isComposing) return;
       const tabs = ['Sell', 'Receipts', 'Returns', 'Register'];
       const tab = ['F1', 'F2', 'F3', 'F4'].indexOf(event.key);
       if (tab >= 0) {
@@ -266,14 +265,6 @@ export function Checkout({
     );
   }, [page, currency, latestReceipt, lines, totals]);
 
-  const search = query.trim().toLowerCase();
-  const categoryOf = (item: CatalogSnapshotV1['items'][number]) => item.category?.trim() || 'Uncategorized';
-  const categories = [...new Set(items.map(categoryOf))].sort((a, b) => a.localeCompare(b));
-  const activeCategory = category && categories.includes(category) ? category : null;
-  const matches = items
-    .filter((item) => !activeCategory || categoryOf(item) === activeCategory)
-    .filter(({ product, sku, barcode }) => [product, sku, barcode].some((value) => value.toLowerCase().includes(search)));
-
   async function run(work: () => Promise<void>) {
     setBusy(true);
     setNotice('');
@@ -368,7 +359,7 @@ export function Checkout({
     setCashPart('');
     setBuyerDetails(blankBuyer);
     setDestination('');
-    setQuery('');
+
     setDiscount(false);
     setFallback(false);
     setOperationId(crypto.randomUUID());
@@ -433,7 +424,7 @@ export function Checkout({
   const roundedAmounts = denominations.map((note) => Math.ceil(totals.total / (100 * note)) * note);
   const cashSuggestions = [...new Set(roundedAmounts)].filter((amount) => amount * 100 > totals.total).slice(0, 3);
 
-  const browsing = !!browseOverride;
+
 
   const tenderIcons = {
     cash: Banknote,
@@ -572,63 +563,12 @@ export function Checkout({
                     <kbd>F5</kbd>
                   </label>
                 </form>
-                <button type="button" className="btn-secondary browse-toggle" aria-controls="catalog-results" aria-expanded={browsing} onClick={() => setBrowseOverride(!browsing)}>
-                  {browsing ? 'Close lookup' : 'Find product'}
-                </button>
+                <button type="button" className="btn-secondary browse-toggle" aria-haspopup="dialog" disabled={busy || !!payment}
+                  onClick={() => setBrowsing(true)}>Find product</button>
                 {scanError && <p role="alert" className="scan-error">{scanError}</p>}
-                <div id="catalog-results" className="catalog-browser" hidden={!browsing}>
-                  <label>Search products<input value={query} onChange={event => setQuery(event.target.value)} /></label>
-                  {categories.length > 1 && (
-                    <div className="category-strip" role="group" aria-label="Product categories">
-                      <button type="button" aria-pressed={!activeCategory} onClick={() => setCategory(null)}>
-                        All products
-                      </button>
-                      {categories.map((name) => (
-                        <button key={name} type="button" aria-pressed={activeCategory === name} onClick={() => setCategory(name)}>
-                          {name}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-
-                  {matches.length ? (
-                    <ul className="product-list">
-                      {matches.map((item) => (
-                        <li key={item.sku}>
-                          <button
-                            className="product-tile"
-                            type="button"
-                            aria-label={`Add ${item.product}, ${item.sku}`}
-                            disabled={busy || !!payment || (cart[item.sku] ?? 0) >= Math.min(1000, item.onHand)}
-                            onClick={() => add(item.sku)}
-                          >
-                            {item.photo && <img className="product-photo" src={item.photo} alt="" loading="lazy" />}
-
-                            <b>{item.product}</b>
-                            <div>
-                              <strong>
-                                {money(item.priceMinor)}
-                                {item.unit && item.unit !== 'pcs' && ' / ' + item.unit}
-                              </strong>
-                              {item.mrpMinor != null && item.mrpMinor > item.priceMinor && (
-                                <span className="mrp-strike">{money(item.mrpMinor)}</span>
-                              )}
-                            </div>
-                            <small>{item.sku} &middot; {item.onHand} on hand</small>
-                            {Object.entries(item.attributes).map(([key, value]) => (
-                              <small key={key}>{key}: {value}</small>
-                            ))}
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <EmptyState
-                      title={catalog ? 'No matching products' : 'Catalog not downloaded'}
-                      description={catalog ? 'Clear your search or select another category.' : 'Download the branch catalog from Register setup to begin selling.'}
-                    />
-                  )}
-                </div>
+                {browsing && <ProductLookup items={items} money={money} add={add} cart={cart}
+                  summary={lines.length + ' lines · ' + money(totals.total)}
+                  close={() => {setBrowsing(false); requestAnimationFrame(() => searchInput.current?.focus());}} />}
               </div>
 
               <section className="bill-paper" aria-label="Current bill">
@@ -651,7 +591,7 @@ export function Checkout({
                           setDestination('');
                           setTender('');
                           setReduction('');
-                          setQuery('');
+
                           setLastReceipt('');
                           setOperationId(crypto.randomUUID());
                           setNotice('Sale parked on this register.');

@@ -704,3 +704,14 @@ html[data-theme="dark"] .product-tile strong { color: var(--lime); }
 .basket .total { background: #182b48; color: white; }
 .basket .total span { color: #e1e9f6; }
 .basket fieldset > button:not(.btn-secondary) { background: #244fc5; color: white; }
+
+.lookup-dialog { width: min(48rem, 95vw); max-width: 95vw; max-height: 90vh; border: 1px solid var(--line); border-radius: .8rem; padding: 1rem; color: var(--ink); background: white; }
+.lookup-dialog::backdrop { background: #14274066; }
+.lookup-dialog h3 { margin: 0; }
+.lookup-filters { display: flex; flex-wrap: wrap; gap: .6rem; margin: .7rem 0; }
+.lookup-filters label { flex: 1; min-width: 7rem; }
+.lookup-results { max-height: 42vh; overflow: auto; border-block: 1px solid var(--line); }
+.lookup-dialog .lookup-result { width: 100%; display: grid; grid-template-columns: 1fr auto 5rem; gap: .8rem; text-align: left; color: var(--ink); background: white; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: .5rem; }
+.lookup-result small { display: block; color: var(--muted); }
+.lookup-dialog .lookup-result[data-selected="true"] { background: #e9f2ff; }
+.lookup-dialog footer { margin: .7rem 0; }
