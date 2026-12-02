@@ -1,8 +1,9 @@
 import { checkBarcodeLabels } from './barcode-labels.mjs';
+import { createHash, randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { app, BrowserWindow } from 'electron';
 import { createServer } from 'node:http';
-import { readFile, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { readFile, readdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { once } from 'node:events';
@@ -11,6 +12,9 @@ import { setTimeout as delay } from 'node:timers/promises';
 async function main() {
   const profile = await mkdtemp(join(tmpdir(),'era-web-ui-'));
   app.setPath('userData',profile);
+  for (const file of await readdir('apps/web/dist/assets')) {
+    if (file.endsWith('.js')) assert.doesNotMatch(await readFile(join('apps/web/dist/assets',file),'utf8'),/platform\/support\/queue|platform\/trials|platform\/billing/);
+  }
   const transfers = [];
   const codes = {TEA:'茶-' + '0123456789'.repeat(6),COFFEE:'0012345678905'};
   let policy={cap:{kind:'flat',value:0},offers:[]};
@@ -23,9 +27,39 @@ async function main() {
   let addedItem, quickDelivery;
   const prices = new Map();
   const photos = new Map();
+  let duties = ['admin','support'];
+  let challenge, authorizationCode, staffToken;
+  let expiredStore = false;
   const serve = dist => createServer(async (req,res) => {
     const path = new URL(req.url,'http://localhost').pathname;
     if (path.startsWith('/v1/')) {
+      const json = (data,status=200) => { res.writeHead(status,{'content-type':'application/json'}); res.end(JSON.stringify(data)); };
+      if (path === '/v1/platform/login') {
+        if (req.method === 'GET') {
+          const domain = 'http://127.0.0.1:'+admin.address().port;
+          return json({domain,clientId:'browser',redirectUri:domain+'/'});
+        }
+        let raw = '';
+        for await (const chunk of req) raw += chunk;
+        const input = JSON.parse(raw);
+        assert.equal(input.code,authorizationCode);
+        assert.equal(createHash('sha256').update(input.verifier).digest('base64url'),challenge);
+        authorizationCode = undefined;
+        staffToken = randomUUID();
+        return json({token:staffToken});
+      }
+      if (path.startsWith('/v1/platform/') || path.endsWith('/heartbeat-status')) {
+        if (!staffToken || req.headers.authorization !== 'Bearer '+staffToken) return json({message:'Expired'},401);
+        if (path.endsWith('/sign-out')) { staffToken=undefined; return json({signedOut:true}); }
+        if (path.endsWith('/identity')) return json({roles:duties});
+        if (path.endsWith('/billing')) return json({roles:duties,role:duties.includes('admin')?'admin':'finance',accounts:[]});
+        if (path.endsWith('/queue')) return json({operatorId:'test',tickets:[],stale:[]});
+        return json([]);
+      }
+      if (path.endsWith('store-login/email')) return json({sent:true});
+      if (path.endsWith('store-login/verify')) return json({selection:'pick',stores:[{id:'demo',name:'Test shop',role:'owner'}]});
+      if (path.endsWith('store-login/select')) return json({merchantId:'demo',role:'owner',token:'returning'});
+      if (expiredStore && req.headers.authorization==='Bearer returning') return json({message:'Expired'},401);
       if (path.endsWith('/catalog/items/create') && req.method === 'POST') {
         const chunks = [];
         for await (const chunk of req) chunks.push(chunk);
@@ -140,6 +174,13 @@ async function main() {
             discountMinor:0,lines:[{sku:'T',quantity:1,unitMinor:12500}]}}],
           registers:[{id:'A',name:'Till A',provisional:false}],returns:[],shifts:[],settlements:[],providerRefunds:[]} : [];
       res.setHeader('Content-Type','application/json'); res.end(JSON.stringify(result)); return;
+    }
+    if (path === '/oauth2/authorize') {
+      const query = new URL(req.url,'http://localhost').searchParams;
+      challenge = query.get('code_challenge');
+      authorizationCode = randomUUID();
+      res.writeHead(302,{location:'/?code='+authorizationCode+'&state='+query.get('state')}).end();
+      return;
     }
     if (path !== '/' && !/^\/assets\/[\w.-]+$/.test(path)) { res.writeHead(404).end(); return; }
     const file = path === '/' ? '/index.html' : path;
@@ -319,12 +360,45 @@ async function main() {
     assert.ok(await run("document.querySelector('.rail nav').offsetWidth > 0"));
     assert.ok(await run("document.documentElement.scrollWidth <= innerWidth"));
     assert.equal(await run("[...document.links].filter(a => ['#platform','#support'].includes(a.hash)).length"),0);
-    await win.loadURL(`http://127.0.0.1:${admin.address().port}`);
-    await waitFor("document.querySelector('h2')?.textContent === 'ERA operations'");
-    assert.equal(await run("[...document.links].filter(a => a.hash === '#merchant').length"),0);
-    for (const [route,heading] of [['support','ERA support'],['platform','ERA operations']]) {
-      await run(`[...document.links].find(a => a.hash === '#${route}').click()`);
-      await waitFor(`document.querySelector('h2')?.textContent === '${heading}'`);
+    const submit = async title => {
+      const button = `[...document.querySelectorAll('button')].find(b=>b.textContent===${JSON.stringify(title)})`;
+      await waitFor('!!'+button);
+      await run(button+'.click()');
+    };
+    await submit('Sign out');
+    await waitFor("!!document.querySelector('input[name=email]')");
+    await run("{ const input=document.querySelector('input[name=email]'); input.value='member@example.test';input.form.requestSubmit(); }");
+    await waitFor("!!document.querySelector('[name=loginCode]')");
+    await run("{ const c=document.querySelector('[name=loginCode]');c.value='verified';c.form.requestSubmit(); }");
+    await submit('Open store');
+    await waitFor("document.body.innerText.includes('Till A')");
+    expiredStore = true;
+    await submit('Catalog');
+    await waitFor("document.body.innerText.includes('Email sign-in code')");
+    const adminUrl = 'http://127.0.0.1:'+admin.address().port+'/';
+    for (const roles of [['admin','support'],['admin'],['support'],['finance']]) {
+      duties = roles;
+      const route = roles.includes('support') ? '#support' : '#platform';
+      await win.loadURL(adminUrl+'#support');
+      assert.equal(await run("document.querySelectorAll('nav a').length"),0);
+      await submit('Staff sign in');
+      await waitFor(`document.querySelector('a[aria-current="page"]')?.hash === '${route}'`);
+      await win.loadURL(adminUrl+'#support');
+      await waitFor(`document.querySelector('a[aria-current="page"]')?.hash === '${route}'`);
+      assert.equal(await run("document.querySelectorAll('nav a').length"),roles.length);
+      if (roles.length === 2) {
+        await run("document.querySelector('a[href*=platform]').click()");
+        await waitFor("document.body.innerText.includes('Merchant directory')");
+        await run("document.querySelector('a[href*=support]').click()");
+        await waitFor("document.body.innerText.includes('Refresh queue')");
+        staffToken=undefined;
+        await submit('Refresh queue');
+        await waitFor("document.body.innerText.includes('Staff sign in')");
+      } else {
+        await submit('Sign out');
+        await waitFor("document.body.innerText.includes('Staff sign in')");
+        assert.equal(staffToken,undefined);
+      }
     }
     console.log('Merchant entry, branch switch, sales drilldown, mobile menu and operator routes passed');
   } catch (error) { console.error(error); process.exitCode=1; }

@@ -1,3 +1,4 @@
+import { recoverOperator } from './staff-login.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -7,10 +8,10 @@ import { checkEInvoice } from './e-invoice.mjs';
 
 const digest = (value) => createHash('sha256').update(value).digest('hex');
 
-export async function checkOnboarding(port, connectionString) {
+export async function checkOnboarding(port, connectionString, provider) {
   const db = new pg.Client({ connectionString });
   const admin = randomBytes(32).toString('base64url');
-  const support = randomBytes(32).toString('base64url');
+  let support = randomBytes(32).toString('base64url');
   const otherSupport = randomBytes(32).toString('base64url');
   const operators = [randomUUID(), randomUUID(), randomUUID()];
   await db.connect();
@@ -127,6 +128,50 @@ export async function checkOnboarding(port, connectionString) {
     const otherBranch = await call(`${otherPlatform}/branches`, admin, 201, { ...store, timezone: 'America/New_York' });
     const otherInvite = await call(`${otherPlatform}/owner-invitation`, admin, 201, {});
     const otherOwner = await call('invitations/accept', '', 201, { code: otherInvite.code });
+    const managerEmail = 'manager@example.test';
+    const extra = await call(`${otherMerchant}/branches/${otherBranch.id}/staff-invitations`,otherOwner.token,201,{email:managerEmail,role:'cashier'});
+    await call('invitations/accept','',201,{code:extra.code});
+    async function verifyStore(email) {
+      assert.deepEqual(await call('store-login/email','',201,{email}),{sent:true});
+      const code = provider.emailCodes.get(email);
+      await call('store-login/email','',201,{email});
+      assert.equal(provider.emailCodes.get(email),code);
+      const result = await call('store-login/verify','',201,{code});
+      await call('store-login/verify','',401,{code});
+      return result;
+    }
+    const choices = await verifyStore(managerEmail);
+    assert.deepEqual(new Set(choices.stores.map(s=>s.id)),new Set([merchantId,other.merchantId]));
+    const returned = await call('store-login/select',choices.selection,201,{merchantId});
+    assert.equal(returned.role,'manager');
+    assert.deepEqual((await call(merchant+'/branches',returned.token,200)).map(b=>b.id),[branch.id]);
+    await call(`${merchant}/branches/${second.id}/inventory/alerts`,returned.token,404);
+    await call('store-login/select',choices.selection,401,{merchantId});
+    await call('store-login/sign-out',returned.token,201,{});
+    await call(merchant+'/branches',returned.token,401);
+    const unknown = randomUUID()+'@example.test';
+    assert.deepEqual((await verifyStore(unknown)).stores,[]);
+    await db.query('DELETE FROM store_login_codes WHERE email=$1',[unknown]);
+    const accountantEmail = randomUUID()+'@example.test';
+    const accountantInvite = await call(`${merchant}/branches/${branch.id}/staff-invitations`,owner.token,201,{email:accountantEmail,role:'accountant'});
+    await call('invitations/accept','',201,{code:accountantInvite.code});
+    await call('store-login/email','',201,{email:accountantEmail});
+    const expiredCode = provider.emailCodes.get(accountantEmail);
+    await db.query("UPDATE store_login_codes SET sent_at=now()-interval '16 minutes' WHERE email=$1",[accountantEmail]);
+    await call('store-login/verify','',401,{code:expiredCode});
+    const accounting = await verifyStore(accountantEmail);
+    const readOnly = await call('store-login/select',accounting.selection,201,{merchantId});
+    assert.equal(readOnly.role,'accountant');
+    await db.query('DELETE FROM store_login_codes WHERE email=$1',[accountantEmail]);
+    await db.query("UPDATE store_login_codes SET sent_at=now()-interval '2 minutes' WHERE email=$1",[managerEmail]);
+    const refreshed = await verifyStore(managerEmail);
+    const cashierLogin = await call('store-login/select',refreshed.selection,201,{merchantId:other.merchantId});
+    assert.equal(cashierLogin.role,'cashier');
+    const ownerLogin = await verifyStore(trial.email);
+    const again = await call('store-login/select',ownerLogin.selection,201,{merchantId});
+    await call('platform/trials',again.token,401);
+    await call('platform/support/queue',again.token,401);
+    await call(merchant+'/branches',admin,401);
     const otherRegister = await call(`${otherMerchant}/branches/${otherBranch.id}/registers`, otherOwner.token, 201,
       { name: 'US counter', reason: 'Catalog smoke' });
     const otherActivation = await call(`${otherMerchant}/registers/${otherRegister.id}/activation-code`, otherOwner.token, 201, {});
@@ -363,6 +408,12 @@ export async function checkOnboarding(port, connectionString) {
     await call(`${ownerTicket}/grants`, owner.token, 409, permission);
     await call(`${supportTicket}/events`, support, 201, { kind: 'assigned', message: 'On-call assignment' });
     await call(`${supportTicket}/events`, otherSupport, 403, { kind: 'noted', message: 'Unassigned operator' });
+    support = await recoverOperator(db,call,operators[1],support);
+    const supportTrial = await call('platform/trials',support,201,{...trial,requestId:randomUUID(),email:randomUUID()+'@example.test'});
+    const attribution = await db.query(`SELECT oa.operator_id,t.assignee FROM onboarding_audit oa
+      JOIN support_tickets t ON t.id=$2 WHERE oa.merchant_id=$1 AND oa.action='trial.created'`,[supportTrial.merchantId,incident.id]);
+    assert.deepEqual(attribution.rows,[{operator_id:operators[1],assignee:operators[1]}]);
+    assert.equal((await call(queuePath,support,200)).operatorId,operators[1]);
     await call(diagnostics, support, 403);
     await call(`${ownerTicket}/grants`, staff.token, 403, permission);
     await call(`${otherMerchant}/support/tickets/${incident.id}/history`, otherOwner.token, 404);
@@ -432,6 +483,7 @@ export async function checkOnboarding(port, connectionString) {
       const { rows } = await db.query('SELECT merchant_id FROM trials WHERE operator_id = ANY($1)', [operators]);
       const merchants = rows.map(({ merchant_id }) => merchant_id);
       await db.query('BEGIN');
+      await db.query("DELETE FROM store_login_codes WHERE email='manager@example.test' OR email IN (SELECT owner_email FROM trials WHERE operator_id=ANY($1))",[operators]);
       for (const table of ['customer_ledger','discount_policies',
         'support_events', 'support_grants', 'support_tickets', 'register_health',
         'sale_returns', 'shift_closes', 'cash_sales', 'cash_discount_approvals',

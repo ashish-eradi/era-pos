@@ -31,6 +31,7 @@ const server = createServer(async (request, response) => {
   const input = JSON.parse(body);
   assert.equal(request.method, 'POST');
   if (request.url === '/v1/devices/cashiers') {
+    if (online) { response.writeHead(503).end(); return; }
     const salt='0'.repeat(32);
     response.writeHead(201,{'content-type':'application/json'});
     response.end(JSON.stringify({registerId:'counter-1',staff:[{id:'cashier-1',name:'Pilot cashier',salt,verifier:scryptSync('123456',salt,32).toString('hex')}]}));return;
@@ -137,18 +138,20 @@ const server = createServer(async (request, response) => {
   response.end(JSON.stringify({ merchantId: 'fixture-in', branchId: 'central', registerId: 'counter-1', deviceId: input.deviceId }));
 });
 
-async function evaluate(url, expression) {
+async function evaluate(url, expression, awaitPromise = false) {
   const socket = new WebSocket(url);
   try {
     await once(socket, 'open', { signal: AbortSignal.timeout(3000) });
-    const message = once(socket, 'message', { signal: AbortSignal.timeout(3000) });
+    const message = once(socket, 'message', { signal: AbortSignal.timeout(awaitPromise ? 20000 : 5000) });
     socket.send(JSON.stringify({
-      id: 1, method: 'Runtime.evaluate', params: { expression, returnByValue: true },
+      id: 1, method: 'Runtime.evaluate', params: { expression, returnByValue: true, awaitPromise },
     }));
     const [{ data }] = await message;
     const result = JSON.parse(data).result;
     if (result?.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
     return result?.result?.value;
+  } catch (error) {
+    throw new Error('Counter evaluation failed: '+expression.slice(0,120),{cause:error});
   } finally {
     socket.close();
   }
@@ -192,6 +195,15 @@ async function launch(activate = false,resumePayment=false) {
             return true;
           })()
         `)) download = false;
+        if (page && await evaluate(page.webSocketDebuggerUrl,'!!document.querySelector(\'[aria-labelledby="checkout-title"]\') && !window.checkedLock')) {
+          await evaluate(page.webSocketDebuggerUrl,`(async () => {
+            if (!(await window.counter.cashierAccess()).active) return;
+            await window.counter.lock();
+            if ((await window.counter.cashierAccess()).active) throw new Error('Cashier lock failed');
+            await window.counter.unlock('cashier-1','123456');
+            window.checkedLock=true;
+          })()`,true);
+        }
         if (page && await evaluate(page.webSocketDebuggerUrl, `
           (() => {
             const button = (text) => [...document.querySelectorAll('button')].find(control => {
@@ -203,7 +215,7 @@ async function launch(activate = false,resumePayment=false) {
             if (pin) {pin.value='123456';pin.form.requestSubmit();return false;}
             const next = window.checkoutStep ?? ${resumePayment ? 5 : 0};
             const checkout = document.querySelector('[aria-labelledby="checkout-title"]');
-            if (!checkout) return false;
+            if (!checkout || !window.checkedLock) return false;
             const open = button('Open shift');
             const add = checkout.querySelector('.product-tile[aria-label^="Add A5 notebook,"]:enabled');
             const complete = button('Complete cash sale');
@@ -349,46 +361,47 @@ async function main() {
   try {
     await launch(true);
     const path = join(profile, 'counter.sqlite');
+    const { maintenanceReady, backupCounter } = await import('../../apps/counter/dist/main/recovery.js');
     const db = new DatabaseSync(path, { readOnly: false });
-    const { maintenanceReady } = await import('../../apps/counter/dist/main/recovery.js');
-    assert.throws(() => maintenanceReady(db), /Close the active shift/);
-    db.exec("INSERT INTO register_settings VALUES ('smoke-marker', 'persisted')");
-    assert.equal(db.prepare('SELECT count(*) AS count FROM cash_receipts').get().count, 1);
-    assert.equal(db.prepare('SELECT count(*) AS count FROM cash_outbox').get().count, 1);
-    assert.ok(db.prepare('SELECT attempts FROM cash_outbox').get().attempts >= 1);
-    const lastFailure = db.prepare('SELECT attempted_at,error FROM cash_outbox').get();
-    assert.ok(Number.isFinite(Date.parse(lastFailure.attempted_at)));
-    assert.match(lastFailure.error,/503/);
-    db.close();
+    try {
+      assert.throws(() => maintenanceReady(db), /Close the active shift/);
+      db.exec("INSERT INTO register_settings VALUES ('smoke-marker', 'persisted')");
+      assert.equal(db.prepare('SELECT count(*) AS count FROM cash_receipts').get().count, 1);
+      assert.equal(db.prepare('SELECT count(*) AS count FROM cash_outbox').get().count, 1);
+      assert.ok(db.prepare('SELECT attempts FROM cash_outbox').get().attempts >= 1);
+      const lastFailure = db.prepare('SELECT attempted_at,error FROM cash_outbox').get();
+      assert.ok(Number.isFinite(Date.parse(lastFailure.attempted_at)));
+      assert.match(lastFailure.error,/503/);
+    } finally { db.close(); }
     online = true;
     await launch();
     await launch(false,true);
     const reopened = new DatabaseSync(path, { readOnly: true });
-    assert.equal(reopened.prepare("SELECT value FROM register_settings WHERE key = 'smoke-marker'").get().value, 'persisted');
-    assert.equal(activationCount, 1);
-    assert.equal(downloadCount, 1);
-    assert.ok(heartbeats >= 2);
-    assert.equal(retries, 1);
-    assert.equal(recordedUpi, 1);
-    assert.equal(syncedCloses, 1);
-    assert.ok(reopened.prepare('SELECT synced_at FROM cash_shifts').get().synced_at);
-    assert.equal(reopened.prepare('SELECT count(*) AS count FROM recovered_receipts').get().count, 2);
-    assert.ok(reopened.prepare('SELECT id FROM recovered_receipts WHERE id = ?').get(recoveredId));
-    assert.equal(reopened.prepare('SELECT count(*) AS count FROM cash_receipts').get().count, 2);
-    assert.equal(committed.payload.lines[0].quantity, 1);
-    assert.equal(reopened.prepare('SELECT count(*) AS count FROM cash_outbox').get().count, 0);
-    assert.deepEqual({ ...reopened.prepare('SELECT counted_minor, expected_minor FROM cash_shifts').get() },
-      { counted_minor: cardMode?3000:17900, expected_minor: cardMode?3000:17900 });
-    const { backupCounter } = await import('../../apps/counter/dist/main/recovery.js');
-    maintenanceReady(reopened);
-    const backupPath = join(profile,'rehearsal.sqlite');
-    backupCounter(reopened,backupPath);
-    const backup = new DatabaseSync(backupPath,{ readOnly: true });
     try {
-      assert.equal(backup.prepare('PRAGMA integrity_check').get().integrity_check,'ok');
-      assert.equal(backup.prepare('SELECT count(*) AS count FROM cash_receipts').get().count,2);
-    } finally { backup.close(); }
-    reopened.close();
+      assert.equal(reopened.prepare("SELECT value FROM register_settings WHERE key = 'smoke-marker'").get().value, 'persisted');
+      assert.equal(activationCount, 1);
+      assert.equal(downloadCount, 1);
+      assert.ok(heartbeats >= 2);
+      assert.equal(retries, 1);
+      assert.equal(recordedUpi, 1);
+      assert.equal(syncedCloses, 1);
+      assert.ok(reopened.prepare('SELECT synced_at FROM cash_shifts').get().synced_at);
+      assert.equal(reopened.prepare('SELECT count(*) AS count FROM recovered_receipts').get().count, 2);
+      assert.ok(reopened.prepare('SELECT id FROM recovered_receipts WHERE id = ?').get(recoveredId));
+      assert.equal(reopened.prepare('SELECT count(*) AS count FROM cash_receipts').get().count, 2);
+      assert.equal(committed.payload.lines[0].quantity, 1);
+      assert.equal(reopened.prepare('SELECT count(*) AS count FROM cash_outbox').get().count, 0);
+      assert.deepEqual({ ...reopened.prepare('SELECT counted_minor, expected_minor FROM cash_shifts').get() },
+        { counted_minor: cardMode?3000:17900, expected_minor: cardMode?3000:17900 });
+      maintenanceReady(reopened);
+      const backupPath = join(profile,'rehearsal.sqlite');
+      backupCounter(reopened,backupPath);
+      const backup = new DatabaseSync(backupPath,{ readOnly: true });
+      try {
+        assert.equal(backup.prepare('PRAGMA integrity_check').get().integrity_check,'ok');
+        assert.equal(backup.prepare('SELECT count(*) AS count FROM cash_receipts').get().count,2);
+      } finally { backup.close(); }
+    } finally { reopened.close(); }
     console.log('Offline '+(cardMode?'card':'cash')+' replay, paid UPI receipt, closed shift sync, receipt recovery and backup passed');
   } finally {
     server.close();
