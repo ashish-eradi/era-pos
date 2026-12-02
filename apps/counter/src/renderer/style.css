@@ -685,3 +685,22 @@ html[data-theme="dark"] .product-tile strong { color: var(--lime); }
   .shift-context > svg { display: none; }
   .shift-context dl { margin-top: .75rem; }
 }
+
+@media (min-width: 960px) {
+  .sell-grid { grid-template-columns: minmax(0, 1fr) clamp(17rem, 27%, 25rem); align-items: start; }
+}
+.bill-scroll { max-height: min(54vh, 36rem); overflow: auto; scrollbar-gutter: stable; }
+.scan-bill { width: 100%; border-collapse: separate; border-spacing: 0; font-size: .85rem; }
+.scan-bill th { position: sticky; top: 0; z-index: 1; background: #edf2f8; color: #344358; }
+.scan-bill td, .scan-bill th { padding: .32rem .5rem; text-align: left; border-bottom: 1px solid var(--line); }
+.scan-bill td:nth-last-child(-n+2), .scan-bill th:nth-last-child(-n+2) { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.scan-bill td small { display: block; color: var(--muted); }
+.scan-bill tr[data-latest="true"] td { background: #e9f2ff; }
+.scan-bill tr[data-latest="true"] td:first-child { box-shadow: inset 3px 0 #265bd1; }
+.scan-bill tr { scroll-margin-top: 2rem; }
+.scan-bill .basket-qty-row input, .scan-bill .basket-qty-row button { min-height: 28px !important; }
+.scan-bill .basket-qty-row label { width: 3.2rem; }
+.scan-error { grid-column: 1 / -1; margin: 0; color: #98391f; }
+.basket .total { background: #182b48; color: white; }
+.basket .total span { color: #e1e9f6; }
+.basket fieldset > button:not(.btn-secondary) { background: #244fc5; color: white; }

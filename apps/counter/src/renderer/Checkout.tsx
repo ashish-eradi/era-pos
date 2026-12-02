@@ -3,7 +3,7 @@ import { RegisterInvoice } from './RegisterInvoice';
 import { SaleReceipt } from '../SaleReceipt';
 import { Returns } from './Returns';
 import { QRCodeSVG } from 'qrcode.react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import {
   Search, Tag, PauseCircle, PlayCircle, User, Copy, Printer, Store, Package, ShoppingBasket,
@@ -68,6 +68,7 @@ export function Checkout({
         if (current.upi) {
           setOperationId(current.upi.operationId);
           setOptions(Object.fromEntries(current.upi.lines.map((line) => [line.sku, line.modifierNames ?? []])));
+          order.current = current.upi.lines.map(line => line.sku);
           setCart(Object.fromEntries(current.upi.lines.map(({ sku, quantity }) => [sku, quantity])));
         }
       })
@@ -204,41 +205,17 @@ export function Checkout({
     return () => window.clearInterval(timer);
   }, [payment, busy, page]);
 
+  const [scanCode, setScanCode] = useState('');
+  const [scanError, setScanError] = useState('');
+  const [latest, setLatest] = useState<{ sku: string }>();
+  const latestRow = useRef<HTMLTableRowElement>(null);
+  const order = useRef<string[]>([]);
+  const skuIndex = useMemo(() => new Map(catalog?.items.map(item => [item.sku, item])), [catalog]);
   useEffect(() => {
-    if (page !== 'Sell' || !state?.shift || busy || close || payment || !catalog) return;
-    let buffer = '';
-    let lastKey = 0;
-    function scan(event: KeyboardEvent) {
-      if (
-        clearDialog.current?.open ||
-        event.ctrlKey ||
-        event.metaKey ||
-        event.altKey ||
-        event.isComposing ||
-        (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]'))
-      ) {
-        buffer = '';
-        return;
-      }
-      if (event.timeStamp - lastKey > 100) buffer = '';
-      lastKey = event.timeStamp;
-      if (event.key === 'Enter') {
-        const item = buffer && catalog?.items.find(({ barcode }) => barcode === buffer);
-        buffer = '';
-        if (item) {
-          event.preventDefault();
-          setCart((current) =>
-            (current[item.sku] ?? 0) < Math.min(1000, item.onHand)
-              ? { ...current, [item.sku]: Math.min(item.onHand, 1000, Math.round(((current[item.sku] ?? 0) + 1) * 1000) / 1000) }
-              : current,
-          );
-        }
-      } else if (event.key.length === 1) buffer += event.key;
-      else if (event.key !== 'Shift') buffer = '';
-    }
-    window.addEventListener('keydown', scan, true);
-    return () => window.removeEventListener('keydown', scan, true);
-  }, [page, catalog, state?.shift, busy, close, payment]);
+    if (page === 'Sell' && state?.shift && !close && !payment && document.activeElement === document.body)
+      searchInput.current?.focus();
+  }, [page, state?.shift?.id, close, payment]);
+  useEffect(() => { latestRow.current?.scrollIntoView({ block: 'nearest' }); }, [latest]);
 
   useEffect(() => {
     if (!Object.values(cart).some(Boolean)) {
@@ -251,8 +228,10 @@ export function Checkout({
     }
   }, [cart]);
 
-  const basket = items
-    .filter(({ sku }) => cart[sku])
+  const basket = order.current.flatMap(sku => {
+    const item = skuIndex.get(sku);
+    return item && cart[sku] ? [item] : [];
+  })
     .map((item) => {
       const selected = (item.modifiers ?? []).filter((m) => options[item.sku]?.includes(m.name)).map((m) => m.name);
       return catalogLine(item, cart[item.sku], catalog!, selected);
@@ -310,12 +289,20 @@ export function Checkout({
   }
 
   function add(sku: string) {
-    const available = items.find((item) => item.sku === sku)?.onHand ?? 0;
+    const available = skuIndex.get(sku)?.onHand ?? 0;
+    if ((cart[sku] ?? 0) >= Math.min(1000, available)) {
+      setScanError('Available quantity reached.');
+      return false;
+    }
+    if (!cart[sku]) order.current = [...order.current.filter(code => cart[code]), sku];
+    setLatest({ sku });
+    setScanError('');
     setCart((current) =>
       (current[sku] ?? 0) < Math.min(1000, available)
         ? { ...current, [sku]: Math.min(available, 1000, Math.round(((current[sku] ?? 0) + 1) * 1000) / 1000) }
         : current,
     );
+    return true;
   }
 
   function count(event: FormEvent<HTMLFormElement>, closing: boolean) {
@@ -446,8 +433,7 @@ export function Checkout({
   const roundedAmounts = denominations.map((note) => Math.ceil(totals.total / (100 * note)) * note);
   const cashSuggestions = [...new Set(roundedAmounts)].filter((amount) => amount * 100 > totals.total).slice(0, 3);
 
-  const browsing = browseOverride ?? (Boolean(search) || !lines.length);
-  useEffect(() => setBrowseOverride(undefined), [search, Boolean(lines.length)]);
+  const browsing = !!browseOverride;
 
   const tenderIcons = {
     cash: Banknote,
@@ -566,38 +552,32 @@ export function Checkout({
           <div className="sell-grid">
             <div className="panel bill-workspace">
               <div className="catalog-pane">
-                <div className="sell-section-title"><Package size={18} aria-hidden="true" /><h3>Product catalog</h3><small>{productCount}</small></div>
-                <form
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    if (!search || busy || payment) return;
-                    const match = items.find((item) => item.barcode === query.trim()) ??
-                      items.find((item) => item.sku.toLowerCase() === search) ??
-                      (matches.length === 1 && matches[0].product.toLowerCase().includes(search) ? matches[0] : undefined);
-                    if (!match) {
-                      setError(matches.length ? 'Choose an item from the results.' : 'No matching item in the catalog.');
-                      return;
-                    }
-                    if ((cart[match.sku] ?? 0) >= Math.min(1000, match.onHand)) {
-                      setError('Available quantity reached');
-                      return;
-                    }
-                    setError('');
-                    add(match.sku);
-                    setQuery('');
-                  }}
-                >
+                <form onSubmit={event => {
+                  event.preventDefault();
+                  if (busy || payment || !scanCode.trim()) return;
+                  const code = scanCode.trim().toLowerCase();
+                  const found = items.filter(item => item.sku.toLowerCase() === code || item.barcode.toLowerCase() === code);
+                  if (found.length !== 1) {
+                    setScanError(found.length ? 'Multiple variants match. Use Find product.' : 'Unknown code. Retry or use Find product.');
+                    searchInput.current?.select();
+                  } else if (add(found[0].sku)) {
+                    setScanCode('');
+                    searchInput.current?.focus();
+                  }
+                }}>
                   <label className="search-bar-box">
                     <Search size={18} aria-hidden="true" />
-                    <input aria-label="Scan barcode or search items" ref={searchInput} value={query} placeholder="Scan barcode or search items" onChange={(event) => setQuery(event.target.value)} />
+                    <input aria-label="Scan barcode or enter item code" placeholder="Scan barcode or enter item code" ref={searchInput}
+                      disabled={busy || !!payment} value={scanCode} onChange={event => {setScanCode(event.target.value); setScanError('');}} />
                     <kbd>F5</kbd>
                   </label>
                 </form>
-
                 <button type="button" className="btn-secondary browse-toggle" aria-controls="catalog-results" aria-expanded={browsing} onClick={() => setBrowseOverride(!browsing)}>
-                  {browsing ? 'Hide catalog' : 'Browse catalog'}
+                  {browsing ? 'Close lookup' : 'Find product'}
                 </button>
+                {scanError && <p role="alert" className="scan-error">{scanError}</p>}
                 <div id="catalog-results" className="catalog-browser" hidden={!browsing}>
+                  <label>Search products<input value={query} onChange={event => setQuery(event.target.value)} /></label>
                   {categories.length > 1 && (
                     <div className="category-strip" role="group" aria-label="Product categories">
                       <button type="button" aria-pressed={!activeCategory} onClick={() => setCategory(null)}>
@@ -697,6 +677,7 @@ export function Checkout({
                           if (parked.some((line) => !items.some((item) => item.sku === line.sku)))
                             throw new Error('A parked product is missing from this catalog');
                           setOptions(Object.fromEntries(parked.map((line) => [line.sku, line.modifierNames ?? []])));
+                          order.current = parked.map(line => line.sku);
                           setCart(Object.fromEntries(parked.map((line) => [line.sku, line.quantity])));
                           setCustomer(draft.customerCode ?? '');
                           setOperationId(draft.id);
@@ -710,20 +691,14 @@ export function Checkout({
                   ))}
 
                 <fieldset className="bill-items" disabled={busy} aria-label="Bill items">
-                  {lines.length > 0 && <div className="bill-columns" aria-hidden="true"><span>Item / rate</span><span>Quantity</span><span>Amount</span></div>}
-                  <ul className="bill-lines">
-                    {lines.map((line, i) => (
-                      <li key={line.sku}>
-                        <div className="bill-item">
-                          <b>{line.product}</b>
-                          <small>
-                            {line.sku} &middot; {line.mrpMinor != null && <>MRP {money(line.mrpMinor)} &middot; </>}
-                            {money(line.unitMinor)} / {line.unit || 'unit'}
-                          </small>
-                        </div>
-
-                        {items
-                          .find((item) => item.sku === line.sku)
+                  {lines.length > 0 && <div className="bill-scroll"><table className="scan-bill">
+                    <thead><tr><th>#</th><th>Item and variant</th><th>Item code</th><th>Quantity</th><th>Unit rate</th><th>Amount</th></tr></thead>
+                    <tbody>{lines.map((line, i) => (
+                      <tr key={line.sku} ref={latest?.sku === line.sku ? latestRow : undefined} data-latest={latest?.sku === line.sku}>
+                        <td>{i + 1}</td>
+                        <td><b>{[line.product, Object.values(skuIndex.get(line.sku)!.attributes).join(' / ')].filter(Boolean).join(' · ')}</b>
+                          {line.mrpMinor != null && <small>MRP {money(line.mrpMinor)}</small>}
+                        {skuIndex.get(line.sku)
                           ?.modifiers?.map((option) => (
                             <label key={option.name}>
                               <input
@@ -744,7 +719,7 @@ export function Checkout({
                             </label>
                           ))}
 
-                        <div className="basket-qty-row">
+                        </td><td>{line.sku}</td><td><div className="basket-qty-row">
                           <button
                             type="button"
                             className="btn-secondary"
@@ -763,7 +738,7 @@ export function Checkout({
                               type="number"
                               min={line.allowDecimal ? '0.001' : '1'}
                               step={line.allowDecimal ? '0.001' : '1'}
-                              max={Math.min(1000, items.find(({ sku }) => sku === line.sku)!.onHand)}
+                              max={Math.min(1000, skuIndex.get(line.sku)!.onHand)}
                               key={line.quantity}
                               defaultValue={line.quantity}
                               required
@@ -786,16 +761,15 @@ export function Checkout({
                             type="button"
                             className="btn-secondary"
                             aria-label={`Add one ${line.product}`}
-                            disabled={!!payment || line.quantity >= Math.min(1000, items.find((item) => item.sku === line.sku)!.onHand)}
+                            disabled={!!payment || line.quantity >= Math.min(1000, skuIndex.get(line.sku)!.onHand)}
                             onClick={() => add(line.sku)}
                           >
                             +
                           </button>
                         </div>
-                        <strong className="bill-amount">{money(totals.breakdown[i].payable)}</strong>
-                      </li>
-                    ))}
-                  </ul>
+                        </td><td>{money(line.unitMinor)}{line.unit && line.unit !== 'pcs' && ' / ' + line.unit}</td><td><strong>{money(totals.breakdown[i].payable)}</strong></td>
+                      </tr>
+                    ))}</tbody></table></div>}
                 </fieldset>
                 {lines.length > 0 && (
                   <fieldset disabled={busy} className="bill-options" aria-label="Bill options">
