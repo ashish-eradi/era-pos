@@ -11,13 +11,14 @@ declare global {
 export function CustomerDisplay() {
   const [sale, setSale] = useState<CustomerSale | null>(null);
   useEffect(() => window.customerDisplay?.subscribe(setSale), []);
+  const currency = sale?.currency ?? 'INR';
   const money = (amount: number) =>
-    new Intl.NumberFormat(undefined, { style: 'currency', currency: sale?.currency ?? 'INR' }).format(amount / 100);
+    new Intl.NumberFormat(currency === 'INR' ? 'en-IN' : undefined, { style: 'currency', currency }).format(amount / 100);
 
   return (
     <main className="customer-screen">
       <header className="customer-screen-head">
-        <span className="brand" style={{ color: 'var(--deep)' }}>ERA POS</span>
+        <span className="brand">ERA POS</span>
         <Badge state={sale?.completed ? 'synced' : sale?.lines.length ? 'info' : 'draft'}>
           {sale?.completed ? 'Completed' : sale?.lines.length ? 'In Progress' : 'Ready'}
         </Badge>

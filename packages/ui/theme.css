@@ -1,31 +1,32 @@
 :root {
   /* Typography */
-  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: "Segoe UI", "Nirmala UI", "Inter", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: "JetBrains Mono", "Cascadia Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  /* Core Surfaces (Modern Ledger & Deep Emerald) */
-  --paper: #f3f4ee;
-  --surface-2: #eaece3;
-  --card: #fffefa;
+  /* Core Surfaces (Retail workspace) */
+  --paper: #f5f3ef;
+  --surface-2: #eeedf0;
+  --card: #ffffff;
   --elevated: #ffffff;
-  --deep: #0b241f;
-  --deep-2: #12362e;
+  --deep: #172742;
+  --deep-2: #23395d;
 
   /* Ink Hierarchy */
-  --ink: #132822;
-  --muted: #4e655c;
-  --subtle: #71877e;
+  --ink: #192940;
+  --muted: #53617a;
+  --subtle: #67758a;
 
   /* Brand & Accent */
-  --pine: #114d40;
-  --pine-hover: #176352;
-  --pine-soft: #e3efe9;
-  --lime: #d8ef9a;
-  --lime-soft: #eef7d2;
+  --action-text: #234eb5;
+  --pine: #234eb5;
+  --pine-hover: #193d95;
+  --pine-soft: #e7edff;
+  --lime: #ffcb66;
+  --lime-soft: #fff0cf;
 
   /* Borders */
-  --line: #d5dfd4;
-  --line-strong: #b0c2b5;
+  --line: #d7dbe2;
+  --line-strong: #a4afbf;
 
   /* Semantic Statuses */
   --ok-bg: #d3ecda;
@@ -38,12 +39,12 @@
   --info-fg: #184263;
 
   /* Focus, Radii & Elevation */
-  --focus-ring: #b4720c;
-  --r-xs: 6px;
-  --r-sm: 8px;
-  --r-md: 12px;
-  --r-lg: 16px;
-  --r-xl: 20px;
+  --focus-ring: #774900;
+  --r-xs: 3px;
+  --r-sm: 5px;
+  --r-md: 7px;
+  --r-lg: 9px;
+  --r-xl: 12px;
   --r-pill: 999px;
   --shadow-xs: 0 1px 2px rgba(11, 36, 31, 0.05);
   --shadow-sm: 0 2px 8px rgba(11, 36, 31, 0.06), 0 1px 2px rgba(11, 36, 31, 0.04);
@@ -62,20 +63,21 @@
 
 html[data-theme="dark"] {
   color-scheme: dark;
-  --paper: #0e1b17;
-  --surface-2: #12231e;
-  --card: #162923;
-  --elevated: #1c332b;
-  --deep: #071411;
-  --deep-2: #0d221c;
-  --ink: #edf3ec;
-  --muted: #9eb5aa;
-  --subtle: #799488;
-  --pine: #1e745e;
-  --pine-hover: #258c72;
-  --pine-soft: #1a3b31;
-  --line: #2a4339;
-  --line-strong: #3d5d50;
+  --paper: #101826;
+  --surface-2: #1d293c;
+  --card: #192436;
+  --elevated: #213049;
+  --deep: #101c30;
+  --deep-2: #182946;
+  --ink: #eff3ff;
+  --muted: #bdc9de;
+  --subtle: #a7b6cd;
+  --action-text: #a8c3ff;
+  --pine: #345dbe;
+  --pine-hover: #426acc;
+  --pine-soft: #243959;
+  --line: #35435b;
+  --line-strong: #566680;
   --ok-bg: #1b432c;
   --ok-fg: #9be3b5;
   --warn-bg: #4c3608;
@@ -145,11 +147,11 @@ button.btn-secondary, .btn-secondary {
 }
 button.btn-secondary:hover:enabled {
   background: var(--surface-2);
-  border-color: var(--pine);
+  border-color: var(--action-text);
 }
 button.btn-ghost, .btn-ghost {
   background: transparent;
-  color: var(--pine);
+  color: var(--action-text);
   border-color: transparent;
   box-shadow: none;
 }
@@ -181,10 +183,10 @@ input, select, textarea {
   transition: border-color 140ms var(--ease-out), box-shadow 140ms var(--ease-out);
 }
 input:hover:not(:disabled), select:hover:not(:disabled), textarea:hover:not(:disabled) {
-  border-color: var(--pine);
+  border-color: var(--action-text);
 }
 input:focus, select:focus, textarea:focus {
-  border-color: var(--pine);
+  border-color: var(--action-text);
 }
 label {
   display: grid;
@@ -203,11 +205,11 @@ label:has(input[type="checkbox"]), label:has(input[type="radio"]) {
 input[type="checkbox"], input[type="radio"] {
   width: 1.05rem;
   height: 1.05rem;
-  accent-color: var(--pine);
+  accent-color: var(--action-text);
   margin: 0;
 }
 
-a { color: var(--pine); font-weight: 550; }
+a { color: var(--action-text); font-weight: 550; }
 a:hover { text-decoration: none; }
 
 /* Surfaces & Legacy Fieldsets */
@@ -257,7 +259,7 @@ tbody tr:hover { background: color-mix(in srgb, var(--pine-soft) 35%, transparen
   position: sticky;
   top: 0;
   z-index: 30;
-  background: linear-gradient(135deg, var(--deep) 0%, var(--deep-2) 100%);
+  background: var(--deep);
   color: #ffffff;
   padding: 0.75rem clamp(1rem, 3.5vw, 3.5rem);
   display: flex;
@@ -265,7 +267,7 @@ tbody tr:hover { background: color-mix(in srgb, var(--pine-soft) 35%, transparen
   justify-content: space-between;
   gap: 1rem;
   flex-wrap: wrap;
-  border-bottom: 1px solid rgba(216, 239, 154, 0.14);
+  border-bottom: 3px solid var(--lime);
   box-shadow: var(--shadow-md);
 }
 .brand {
@@ -281,8 +283,8 @@ tbody tr:hover { background: color-mix(in srgb, var(--pine-soft) 35%, transparen
   content: "";
   width: 1.65rem;
   height: 1.65rem;
-  border-radius: 0.45rem;
-  background: repeating-linear-gradient(145deg, var(--lime) 0 5px, rgba(216, 239, 154, 0.25) 6px 9px);
+  border-radius: 2px;
+  background: repeating-linear-gradient(90deg, var(--lime) 0 3px, transparent 3px 5px, var(--lime) 5px 7px, transparent 7px 10px);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
 }
 .mast nav, .tabs { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }
@@ -305,7 +307,7 @@ tbody tr:hover { background: color-mix(in srgb, var(--pine-soft) 35%, transparen
 }
 .tabs button:hover:enabled:not([aria-current="page"]) {
   background: var(--surface-2);
-  color: var(--deep);
+  color: var(--ink);
 }
 
 .canvas {
@@ -438,7 +440,7 @@ dialog::backdrop {
 .era-seg-tabs button[aria-selected="true"],
 .era-seg-tabs button[aria-pressed="true"] {
   background: var(--elevated);
-  color: var(--pine);
+  color: var(--action-text);
   box-shadow: var(--shadow-xs);
 }
 
@@ -516,7 +518,7 @@ output, [role="alert"], code { overflow-wrap: anywhere; }
   padding: 0.6rem 0.8rem;
   border-radius: var(--r-sm);
   background: var(--pine-soft);
-  color: var(--pine);
+  color: var(--action-text);
   font-weight: 550;
 }
 .era-action-output[data-error="true"] {
