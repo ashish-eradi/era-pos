@@ -4,7 +4,7 @@ import { returnTenderLabel } from '@era/contracts';
 import type { ReturnReceipt } from '@era/contracts';
 import { AlertBanner, Badge, Card, EmptyState, SkeletonBlock } from '@era/ui';
 import { useMerchantData } from './useMerchantData';
-import { Action, request } from '../onboarding';
+import { Action, request } from '@era/ui';
 
 export function ReturnApprovals({ path, token }: { path: string; token: string }) {
   type Entry = ReturnReceipt & { registerId: string; requestedAt: string };

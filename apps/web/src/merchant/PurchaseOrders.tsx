@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { PackagePlus, Download, XCircle, ChevronDown, ChevronUp } from 'lucide-react';
 import { Badge, Card, EmptyState } from '@era/ui';
 import { lineAmount } from '@era/contracts';
-import { Action, Field, request } from '../onboarding';
+import { Action, Field, request } from '@era/ui';
 
 type Product = { sku: string; product: string; allowDecimal?: boolean };
 export type PurchaseOrder = {

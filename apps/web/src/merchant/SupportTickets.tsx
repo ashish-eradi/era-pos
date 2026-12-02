@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { LifeBuoy, ChevronDown, ChevronUp } from 'lucide-react';
 import { Badge, Card, EmptyState } from '@era/ui';
-import { Action, Field, request, values } from '../onboarding';
-import { localTime, Timeline } from '../support';
-import type { History, Ticket } from '../support';
+import { Action, Field, request, values } from '@era/ui';
+import { localTime, Timeline } from '@era/ui';
+import type { History, Ticket } from '@era/ui';
 
 function Incident({ ticket, path, token }: { ticket: Ticket; path: string; token: string }) {
   const [history, setHistory] = useState<History>();

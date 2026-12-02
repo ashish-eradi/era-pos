@@ -1,4 +1,4 @@
-import { Badge } from '@era/ui';
+import { Badge } from './components/Badge';
 
 export type Ticket = {
   id: string;

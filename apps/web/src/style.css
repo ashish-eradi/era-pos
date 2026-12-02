@@ -210,38 +210,6 @@ td input { width: 100%; }
 .label-previews .barcode-label { outline: 1px solid var(--line); border-radius: var(--r-xs); background: #fff; }
 .label-printer { position: fixed; width: 1px; height: 1px; left: -10000px; top: 0; border: 0; }
 
-/* Platform & Support Consoles */
-.console {
-  max-width: 72rem;
-  margin: auto;
-  padding: clamp(1.2rem, 2.8vw, 2.5rem);
-  border-radius: var(--r-xl);
-  background: var(--card);
-  border: 1px solid var(--line);
-  box-shadow: var(--shadow-md);
-  display: grid;
-  gap: 1.25rem;
-}
-.console > h2 {
-  padding: 1.25rem 1.5rem;
-  background: linear-gradient(135deg, var(--deep) 0%, var(--deep-2) 100%);
-  color: #ffffff;
-  border-radius: var(--r-md);
-  margin: 0;
-}
-.console .tabs {
-  margin: 0;
-  border-bottom: 1px solid var(--line);
-  padding-bottom: 0.75rem;
-}
-.console details {
-  margin: 0.5rem 0;
-  padding: 0.65rem 1rem;
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  background: var(--elevated);
-}
-
 /* Mobile Navigation */
 .menu-trigger { display: none; width: 100%; justify-content: center; }
 @media (max-width: 760px) {
@@ -258,11 +226,6 @@ td input { width: 100%; }
   .rail.expanded .rail-head { margin-top: 0.5rem; }
 }
 
-.report-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
-  gap: 1rem;
-}
 .sales-chart { height: 14rem; position: relative; }
 .hour-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.3rem; }
 .hour-grid div { display: grid; text-align: center; padding: 0.35rem 0; border-radius: var(--r-xs); }

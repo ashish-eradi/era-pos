@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Boxes, ClipboardCheck, ChevronDown, ChevronUp } from 'lucide-react';
 import { AlertBanner, Badge, Card, EmptyState, SegmentedTabs, SkeletonBlock, SlideOverDrawer } from '@era/ui';
-import { Action, Field, request, values } from '../onboarding';
+import { Action, Field, request, values } from '@era/ui';
 import { useMerchantData } from './useMerchantData';
 import { StockTransfers, type Transfer } from './StockTransfers';
 import { PurchaseOrders, type PurchaseOrder } from './PurchaseOrders';

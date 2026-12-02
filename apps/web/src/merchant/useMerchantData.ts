@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { request } from '../onboarding';
+import { request } from '@era/ui';
 
 export function useMerchantData<T>(path: string, token: string, revision = 0, interval = 0): { data?: T; error?: string } {
   const [result,setResult] = useState<{ path: string; token: string; data?: T; error?: string }>();

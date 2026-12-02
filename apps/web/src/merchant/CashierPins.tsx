@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { KeyRound, ChevronDown, ChevronUp } from 'lucide-react';
 import { AlertBanner, Badge, Card } from '@era/ui';
-import { Action, request } from '../onboarding';
+import { Action, request } from '@era/ui';
 import { useMerchantData } from './useMerchantData';
 
 export function CashierPins({ path, token }: { path: string; token: string }) {

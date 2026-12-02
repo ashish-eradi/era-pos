@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { Lock, ChevronDown, ChevronUp, Search, X } from 'lucide-react';
 import { Badge, Card, EmptyState, KpiCard } from '@era/ui';
-import { Action, Field, request, values } from '../onboarding';
+import { Action, Field, request, values } from '@era/ui';
 import { BillingConsole } from './BillingConsole';
 import type { BillingAccess } from './BillingConsole';
 

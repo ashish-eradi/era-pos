@@ -523,3 +523,9 @@ output, [role="alert"], code { overflow-wrap: anywhere; }
   background: var(--err-bg);
   color: var(--err-fg);
 }
+
+.report-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 1rem;
+}

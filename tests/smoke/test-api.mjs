@@ -15,7 +15,7 @@ function run(script) {
 
 function start(script, provider) {
   const child = spawn(process.execPath, [`apps/api/dist/${script}.js`], {
-    env: { ...process.env, ...provider.env, PORT: port },
+    env: { ...process.env, ...provider.env, ERA_MERCHANT_ORIGIN: 'https://app.example.test', ERA_ADMIN_ORIGIN: 'https://admin.example.test', PORT: port },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   const processState = { child, log: '' };

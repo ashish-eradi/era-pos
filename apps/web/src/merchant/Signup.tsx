@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Action, Field, request, values } from '../onboarding';
+import { Action, Field, request, values } from '@era/ui';
 
 type Plan = { code: string; amount: number; currency: string; days: number; branches: number; registers: number };
 type Session = { merchantId: string; role: string; token: string };

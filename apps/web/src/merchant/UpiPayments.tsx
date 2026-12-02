@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { Wallet, ChevronDown, ChevronUp } from 'lucide-react';
 import { AlertBanner, Badge, Card } from '@era/ui';
-import { Action, Field, request, values } from '../onboarding';
+import { Action, Field, request, values } from '@era/ui';
 
 type Refund = { id: string; amountMinor: number; status: string };
 type Attempt = {
