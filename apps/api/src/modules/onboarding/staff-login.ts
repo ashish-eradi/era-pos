@@ -1,7 +1,7 @@
-import { BadRequestException, Body, Controller, Get, Header, Inject, Post, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Header, Headers, Inject, Post, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import type { Pool } from 'pg';
 import { MERCHANT_DATABASE } from '../merchant/merchant.controller';
-import { digest, record, secret, text } from './shared';
+import { bearer, digest, record, secret, text } from './shared';
 
 function config() {
   const domain = process.env.ERA_STAFF_COGNITO_DOMAIN;
@@ -15,6 +15,12 @@ function config() {
 @Controller('v1/platform/login')
 export class StaffLogin {
   constructor(@Inject(MERCHANT_DATABASE) private readonly database: Pool) {}
+  @Post('sign-out')
+  async signOut(@Headers('authorization') auth?: string) {
+    await this.database.query('DELETE FROM platform_sessions WHERE digest=$1',[bearer(auth)]);
+    return { signedOut: true };
+  }
+
   @Get()
   settings() { return config(); }
 

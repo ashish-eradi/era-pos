@@ -2,7 +2,7 @@ import { StoreLogin } from './StoreLogin';
 import { useEffect, useState } from 'react';
 import {
   ChartColumn, Tags, Users, Boxes, Undo2, Store, Receipt,
-  Settings, Wallet, Calendar, Plug, LifeBuoy, Menu, LogOut, MapPin, Clock,
+  Settings, Wallet, Calendar, Plug, LifeBuoy, Menu, MapPin, Clock,
 } from 'lucide-react';
 import { AlertBanner, Badge } from '@era/ui';
 import { Action, ApiError, Field, request, values } from '@era/ui';
@@ -32,7 +32,8 @@ const sessionKey = 'era.merchant.session';
 
 function savedSession(): Session | undefined {
   try {
-    const value = JSON.parse(localStorage.getItem(sessionKey) ?? 'null');
+    const saved = sessionStorage.getItem(sessionKey) ?? localStorage.getItem(sessionKey);
+    const value = JSON.parse(saved ?? 'null');
     if (
       value &&
       typeof value.token === 'string' &&
@@ -147,8 +148,9 @@ export function MerchantHome() {
 
   useEffect(() => {
     try {
-      if (session) localStorage.setItem(sessionKey, JSON.stringify(session));
-      else localStorage.removeItem(sessionKey);
+      if (session) sessionStorage.setItem(sessionKey, JSON.stringify(session));
+      else sessionStorage.removeItem(sessionKey);
+      localStorage.removeItem(sessionKey);
     } catch { /* The current tab can still use its in-memory session. */ }
     if (!session) return;
     let active = true;
@@ -172,6 +174,29 @@ export function MerchantHome() {
       });
     return () => { active = false; };
   }, [session]);
+
+  function clearSession() {
+    setSession(undefined);
+    setSection('Overview');
+    setBranches([]);
+    setRegisters([]);
+    setBranchId('');
+    setBusinessDate('');
+    setFailure('');
+    setMenu(false);
+    history.replaceState(null, '', '#merchant');
+  }
+
+  useEffect(() => {
+    const expired = (event: Event) => {
+      if ((event as CustomEvent<string>).detail === session?.token) {
+        clearSession();
+        setFailure('Your store session ended. Sign in again.');
+      }
+    };
+    window.addEventListener('era-session-expired',expired);
+    return () => window.removeEventListener('era-session-expired',expired);
+  },[session]);
 
   async function enter(active: Session) {
     setSection(active.role === 'accountant' ? 'Sales' : 'Overview');
@@ -241,20 +266,11 @@ export function MerchantHome() {
                 </button>
               ))}
             </nav>
-            <button
-              className="quiet"
-              onClick={() => {
-                setSection('Overview');
-                setSession(undefined);
-                setBranches([]);
-                setRegisters([]);
-                setBranchId('');
-                setBusinessDate('');
-                history.replaceState(null, '', '#merchant');
-              }}
-            >
-              <LogOut size={16} aria-hidden="true" /> End local session
-            </button>
+            <Action title="Sign out" run={async () => {
+              await request('store-login/sign-out',session.token,{});
+              clearSession();
+              return '';
+            }} />
           </aside>
 
           <article className="desk">

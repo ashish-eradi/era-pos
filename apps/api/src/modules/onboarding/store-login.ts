@@ -8,6 +8,12 @@ import { sendVerification } from './verification-email';
 export class StoreLogin {
   constructor(@Inject(MERCHANT_DATABASE) private readonly database: Pool) {}
 
+  @Post('sign-out')
+  async signOut(@Headers('authorization') auth?: string) {
+    await this.database.query('UPDATE membership_sessions SET revoked_at=now() WHERE token_digest=$1 AND revoked_at IS NULL',[bearer(auth)]);
+    return { signedOut: true };
+  }
+
   @Post('email')
   send(@Body() input: unknown) {
     const address = email(record(input).email);

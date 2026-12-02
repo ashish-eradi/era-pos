@@ -150,3 +150,10 @@ A closed shift syncs after its sales. The server uses synced cash receipts and c
 Create an operator with the `finance` role to issue ERA invoices, record manual payments by bank reference and renew a fully paid invoice. The subscription dates are UTC calendar dates. Billing status appears in the merchant workspace and the operations console. Renewal and grace keep existing register credentials and offline queues intact.
 
 An `admin` operator starts closure from the billing console. Stop checkout, close and sync all shifts, and check pending and rejected records before revoking each device. For an unreachable device, record the reason and unsynced data risk. Resolve pending returns before revocation. After all devices are revoked, finalize closure and give the merchant owner time to download the generated archive. Merchant sessions remain available for history and export.
+
+
+### Web sign-out and counter lock
+
+ERA Admin and Store Admin keep their bearer sessions in tab session storage. A reload restores the session. Sign out while connected to revoke the current credential on the server. Closing a tab clears its local copy under normal browser settings. Existing merchant browser sessions move from local storage on first use. API expiry or disablement returns the affected workspace to sign-in on its next authenticated request. Submit interrupted work manually after signing back in.
+
+Lock on a paired till ends the local cashier unlock and keeps the device paired. Five minutes of inactivity also locks it. Offline unlock uses the last encrypted roster for that register. A changed PIN or disabled cashier takes effect when the till successfully refreshes its roster. Refresh also ends an active unlock whose PIN changed or whose entry was removed. A device authorization refusal clears the cached roster.

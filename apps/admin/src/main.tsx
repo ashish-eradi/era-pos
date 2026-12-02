@@ -21,6 +21,20 @@ function Admin() {
     }).catch(e => setError(e.message));
     return () => window.removeEventListener('hashchange',navigate);
   },[]);
+  function clearSession() {
+    sessionStorage.removeItem('era.staff.session');
+    setStaff(undefined);
+  }
+  useEffect(() => {
+    const expired = (event: Event) => {
+      if ((event as CustomEvent<string>).detail === sessionStorage.getItem('era.staff.session')) {
+        clearSession();
+        setError('Your staff session ended. Sign in again.');
+      }
+    };
+    window.addEventListener('era-session-expired',expired);
+    return () => window.removeEventListener('era-session-expired',expired);
+  },[]);
   const operations = staff?.roles.some(role => role === 'admin' || role === 'finance');
   const support = staff?.roles.includes('support');
   const showSupport = support && (!operations || hash === '#support');
@@ -30,7 +44,12 @@ function Admin() {
         {operations && <a href="#platform" aria-current={!showSupport ? 'page' : undefined}>Operations</a>}
         {support && <a href="#support" aria-current={showSupport ? 'page' : undefined}>Support</a>}
         <ThemeToggle />
-        {staff && <button onClick={() => { sessionStorage.removeItem('era.staff.session'); setStaff(undefined); }}>Sign out</button>}
+        {staff && <Action title="Sign out" run={async () => {
+          await request('platform/login/sign-out',staff.token,{});
+          clearSession();
+          setError('');
+          return '';
+        }} />}
       </nav>
     </header>
     <main className="canvas">{!staff ? <>

@@ -14,6 +14,9 @@ export async function request<T>(path: string, token: string, body?: object, met
     headers: { ...(token && { authorization: `Bearer ${token}` }), ...(body && { 'content-type': 'application/json' }) },
     body: body ? JSON.stringify(body) : undefined,
   });
+  if (response.status === 401 && token) {
+    window.dispatchEvent(new CustomEvent('era-session-expired', { detail: token }));
+  }
   const data = await response.json();
   if (!response.ok) {
     const id = response.headers.get('x-request-id');
