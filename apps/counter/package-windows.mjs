@@ -56,6 +56,10 @@ await build({
     files: ['dist/**/*','migrations/**/*','package.json'],
     extraResources: [
       { from: contracts, to: 'node_modules/@era/contracts', filter: ['package.json','dist/**/*.js'] },
+      ...['react', 'react-dom', 'scheduler', 'qrcode.react'].map((name) => ({
+        from: join(root, 'node_modules', name),
+        to: 'node_modules/' + name,
+      })),
     ],
     npmRebuild: false,
     forceCodeSigning: !rehearsal,

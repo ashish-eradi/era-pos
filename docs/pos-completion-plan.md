@@ -4,6 +4,17 @@ This plan covers the gaps identified in the product and UI reviews of the Novemb
 
 The UI findings came from source inspection. Capture the affected screens at the start of each UI change and repeat the same task afterward on the pilot viewport. The prior review verified workspace typechecking. Integration, provider, and hardware outcomes need their own evidence.
 
+## Indian counter pilot priorities, 2 December 2026
+
+The Sell screen now groups product lookup and editable bill lines together, with amount due and payment alongside them on wider tills. Exact barcode and SKU entry, weighed quantities, parked sales, cash, UPI, split payment, card reference capture and customer Khata are available in the counter. Use the following sequence for the first grocery or general-store pilot.
+
+| Order | Pending work and owner | Evidence to finish |
+|---|---|---|
+| 1. Validate billing at the till | The store lead and two cashiers run the same mixed basket on the pilot screen with their scanner. Include a loose item, two similar product names, repeated scans, a quantity correction, a parked bill and cash change. Record time, wrong selections and any step that needs help. | Each cashier completes and reprints the bill unaided. Compare the total and change with the expected basket. Resolve observed blockers before rollout. |
+| 2. Reconcile payments and recovery | The release owner exercises a delayed UPI confirmation, cash and UPI split, a card slip and a Khata sale and repayment. Disconnect during a cash sale, restart, reconnect and close the shift. | Link each receipt to exactly one sale and its tender entries. Match cash to the drawer, UPI and card to provider records, and credit to the customer ledger. Use the [pilot runbook](pilot-rehearsal.md). |
+| 3. Verify hardware and language | Record the scanner, scale, printer, paper width and cashier language. The counter developer adds scale input after the device is selected and externalizes labels for the selected languages. | Bill a known weight manually and from the scale, unplug and reconnect it, and read the item, quantity and total on a physical receipt in each pilot language. |
+| 4. Confirm stock and accounting requirements | The merchant identifies products requiring lot and expiry tracking. The inventory developer traces lots from receiving through sale and return. The accountant reviews a branch-period export and the provider rehearsal for any required e-invoices. | Trace one returned unit to its lot, reconcile the sample export to receipts and credit notes, and record provider and accountant sign-off where applicable. |
+
 ## 1. First release — money entry, receipts, returns, and invoice recovery
 
 **November 30 implementation and verification.** All four Phase 1 workflows are implemented. The production build, workspace typechecks, lint, 19 integration tests using disposable PostgreSQL and local SQLite, and the merchant and Windows counter Electron smoke suites passed. The counter smoke passed on retry after its local debugger connection reset during restart.

@@ -44,6 +44,7 @@ export function Checkout({
   const saleForm = useRef<HTMLFormElement>(null);
   const [category, setCategory] = useState<string | null>(null);
   const [query, setQuery] = useState('');
+  const [browseOverride, setBrowseOverride] = useState<boolean>();
   const [operationId, setOperationId] = useState<string>(() => crypto.randomUUID());
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
@@ -140,7 +141,7 @@ export function Checkout({
 
   const currency = catalog?.currency ?? state?.receipts[0]?.payload.currency;
   const money = (amount: number, code = currency) =>
-    code ? new Intl.NumberFormat(undefined, { style: 'currency', currency: code }).format(amount / 100) : `${amount} minor units`;
+    code ? new Intl.NumberFormat(code === 'INR' ? 'en-IN' : undefined, { style: 'currency', currency: code }).format(amount / 100) : `${amount} minor units`;
   const items = catalog?.items ?? [];
   const payment = state?.upi;
   const lastAttempt = state?.queue.map((entry) => entry.attemptedAt ?? '').sort().at(-1);
@@ -440,6 +441,13 @@ export function Checkout({
     });
   }
 
+  const denominations = currency === 'INR' ? [10, 50, 100, 200, 500] : [1, 5, 10, 20, 100];
+  const roundedAmounts = denominations.map((note) => Math.ceil(totals.total / (100 * note)) * note);
+  const cashSuggestions = [...new Set(roundedAmounts)].filter((amount) => amount * 100 > totals.total).slice(0, 3);
+
+  const browsing = browseOverride ?? (Boolean(search) || !lines.length);
+  useEffect(() => setBrowseOverride(undefined), [search, Boolean(lines.length)]);
+
   const tenderIcons = {
     cash: Banknote,
     upi: Smartphone,
@@ -477,9 +485,9 @@ export function Checkout({
 
       <header className="counter-heading">
         <div className="era-row">
-          <h2 id="checkout-title">{page === 'Sell' ? 'Checkout' : page}</h2>
+          <h2 id="checkout-title">{page === 'Sell' ? 'Billing counter' : page}</h2>
           {state?.shift && page === 'Sell' && (
-            <Badge state="synced">Shift opened {new Date(state.shift.openedAt).toLocaleTimeString()}</Badge>
+            <Badge state="synced">Shift open</Badge>
           )}
         </div>
         <div className="era-row">
@@ -489,7 +497,7 @@ export function Checkout({
             </button>
           )}
           <button type="button" className="btn-secondary" onClick={() => navigate('Register')}>
-            {state?.shift ? 'Shift open' : 'Shift closed'} &middot; {pending} pending &middot; {state?.rejected ?? 0} need review
+            {pending} pending{state?.rejected ? ` ? ${state.rejected} need review` : ''}
           </button>
         </div>
       </header>
@@ -545,356 +553,366 @@ export function Checkout({
           </form>
         ) : (
           <div className="sell-grid">
-            <div className="panel catalog-pane">
-              <div className="era-between">
-                <h3 style={{ margin: 0 }}>Product catalog</h3>
-                <span style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>{matches.length} items</span>
-              </div>
+            <div className="panel bill-workspace">
+              <div className="catalog-pane">
+                <form
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    if (!search || busy || payment) return;
+                    const match = items.find((item) => item.barcode === query.trim()) ??
+                      items.find((item) => item.sku.toLowerCase() === search) ??
+                      (matches.length === 1 && matches[0].product.toLowerCase().includes(search) ? matches[0] : undefined);
+                    if (!match) {
+                      setError(matches.length ? 'Choose an item from the results.' : 'No matching item in the catalog.');
+                      return;
+                    }
+                    if ((cart[match.sku] ?? 0) >= Math.min(1000, match.onHand)) {
+                      setError('Available quantity reached');
+                      return;
+                    }
+                    setError('');
+                    add(match.sku);
+                    setQuery('');
+                  }}
+                >
+                  <label className="search-bar-box">
+                    <Search size={18} aria-hidden="true" />
+                    <input aria-label="Scan barcode or search items" ref={searchInput} value={query} placeholder="Scan barcode or search items" onChange={(event) => setQuery(event.target.value)} />
+                    <kbd>F5</kbd>
+                  </label>
+                </form>
 
-              <form
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  const match = items.find((item) => item.barcode === query.trim());
-                  if (busy || payment) return;
-                  if (!match) {
-                    setError('Barcode not found in this catalog');
-                    return;
-                  }
-                  if ((cart[match.sku] ?? 0) >= Math.min(1000, match.onHand)) {
-                    setError('Available quantity reached');
-                    return;
-                  }
-                  setError('');
-                  add(match.sku);
-                  setQuery('');
-                }}
-              >
-                <label className="search-bar-box">
-                  <span>
-                    <Search size={14} aria-hidden="true" /> Search products or scan a barcode <kbd>F5</kbd>
-                  </span>
-                  <input ref={searchInput} value={query} placeholder="Scan barcode or type product / SKU…" onChange={(event) => setQuery(event.target.value)} />
-                </label>
-              </form>
-
-              {categories.length > 0 && (
-                <div className="category-strip" role="group" aria-label="Product categories">
-                  <button type="button" aria-pressed={!activeCategory} onClick={() => setCategory(null)}>
-                    All products
-                  </button>
-                  {categories.map((name) => (
-                    <button key={name} type="button" aria-pressed={activeCategory === name} onClick={() => setCategory(name)}>
-                      {name}
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              {matches.length ? (
-                <ul className="product-list">
-                  {matches.map((item) => (
-                    <li key={item.sku}>
-                      <button
-                        className="product-tile"
-                        type="button"
-                        aria-label={`Add ${item.product}, ${item.sku}`}
-                        disabled={busy || !!payment || (cart[item.sku] ?? 0) >= Math.min(1000, item.onHand)}
-                        onClick={() => add(item.sku)}
-                      >
-                        {item.photo && <img className="product-photo" src={item.photo} alt="" loading="lazy" />}
-                        <small>{categoryOf(item)}</small>
-                        <b>{item.product}</b>
-                        <div>
-                          <strong>
-                            {money(item.priceMinor)}
-                            {item.unit && item.unit !== 'pcs' && ' / ' + item.unit}
-                          </strong>
-                          {item.mrpMinor != null && item.mrpMinor > item.priceMinor && (
-                            <span className="mrp-strike">{money(item.mrpMinor)}</span>
-                          )}
-                        </div>
-                        <small>{item.sku} &middot; {item.onHand} on hand</small>
-                        {Object.entries(item.attributes).map(([key, value]) => (
-                          <small key={key}>{key}: {value}</small>
-                        ))}
+                <button type="button" className="btn-secondary browse-toggle" aria-controls="catalog-results" aria-expanded={browsing} onClick={() => setBrowseOverride(!browsing)}>
+                  Browse catalog
+                </button>
+                <div id="catalog-results" className="catalog-browser" hidden={!browsing}>
+                  {categories.length > 1 && (
+                    <div className="category-strip" role="group" aria-label="Product categories">
+                      <button type="button" aria-pressed={!activeCategory} onClick={() => setCategory(null)}>
+                        All products
                       </button>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <EmptyState
-                  title={catalog ? 'No matching products' : 'Catalog not downloaded'}
-                  description={catalog ? 'Clear your search or select another category.' : 'Download the branch catalog from Register setup to begin selling.'}
-                />
-              )}
-            </div>
+                      {categories.map((name) => (
+                        <button key={name} type="button" aria-pressed={activeCategory === name} onClick={() => setCategory(name)}>
+                          {name}
+                        </button>
+                      ))}
+                    </div>
+                  )}
 
-            <aside className="basket">
-              <div className="basket-head">
-                <h3>Current sale</h3>
-                {lines.length > 0 && (
-                  <button
-                    type="button"
-                    className="btn-secondary btn-sm"
-                    style={{ minHeight: '36px' }}
-                    disabled={!!payment || discount}
-                    onClick={() =>
-                      void run(async () => {
-                        setState(await window.counter.parkSale(operationId, checkoutLines, customerCode));
-                        setCart({});
-                        setOptions({});
-                        setCustomer('');
-                        setCashPart('');
-                        setBuyerDetails(blankBuyer);
-                        setDestination('');
-                        setTender('');
-                        setReduction('');
-                        setQuery('');
-                        setLastReceipt('');
-                        setOperationId(crypto.randomUUID());
-                        setNotice('Sale parked on this register.');
-                      })
-                    }
-                  >
-                    <PauseCircle size={15} aria-hidden="true" /> Park sale
-                  </button>
-                )}
-              </div>
+                  {matches.length ? (
+                    <ul className="product-list">
+                      {matches.map((item) => (
+                        <li key={item.sku}>
+                          <button
+                            className="product-tile"
+                            type="button"
+                            aria-label={`Add ${item.product}, ${item.sku}`}
+                            disabled={busy || !!payment || (cart[item.sku] ?? 0) >= Math.min(1000, item.onHand)}
+                            onClick={() => add(item.sku)}
+                          >
+                            {item.photo && <img className="product-photo" src={item.photo} alt="" loading="lazy" />}
 
-              {!lines.length && <p className="empty-cart">Scan a barcode or choose a product to start a sale.</p>}
-              {!lines.length &&
-                state.parked.map((draft) => (
-                  <button
-                    key={draft.id}
-                    className="btn-secondary"
-                    style={{ justifyContent: 'space-between' }}
-                    disabled={busy || !!payment}
-                    onClick={() =>
-                      void run(async () => {
-                        const parked = await window.counter.resumeSale(draft.id);
-                        if (parked.some((line) => !items.some((item) => item.sku === line.sku)))
-                          throw new Error('A parked product is missing from this catalog');
-                        setOptions(Object.fromEntries(parked.map((line) => [line.sku, line.modifierNames ?? []])));
-                        setCart(Object.fromEntries(parked.map((line) => [line.sku, line.quantity])));
-                        setCustomer(draft.customerCode ?? '');
-                        setOperationId(draft.id);
-                        setNotice('Parked sale resumed at current catalog prices.');
-                      })
-                    }
-                  >
-                    <PlayCircle size={16} aria-hidden="true" />
-                    <span>Resume {draft.items} lines &middot; {new Date(draft.parkedAt).toLocaleTimeString()}</span>
-                  </button>
-                ))}
-
-              {lines.length > 0 && (
-                <form ref={saleForm} onSubmit={sell}>
-                  <fieldset disabled={busy}>
-                    <legend>Cart and payment</legend>
-
-                    {!!catalog?.customers?.length && (
-                      <div className="era-stack" style={{ gap: '0.45rem', padding: '0.65rem', background: 'var(--surface-2)', borderRadius: 'var(--r-sm)' }}>
-                        <label>
-                          <span><User size={14} aria-hidden="true" /> Find customer</span>
-                          <input
-                            type="search"
-                            value={customerQuery}
-                            disabled={!!payment}
-                            onChange={(e) => searchCustomer(e.target.value)}
-                            placeholder="Phone, name or code"
-                          />
-                        </label>
-                        <label>
-                          Customer
-                          <select name="customerCode" disabled={!!payment} value={customerCode ?? ''} onChange={(e) => setCustomer(e.target.value)}>
-                            <option value="">Walk-in sale</option>
-                            {catalog.customers
-                              .filter((c) => c.code === customerCode || [c.name, c.code, c.phone].some((v) => v?.toLowerCase().includes(customerQuery.trim().toLowerCase())))
-                              .map((customer) => (
-                                <option key={customer.code} value={customer.code}>
-                                  {customer.name} &middot; {customer.code}
-                                </option>
-                              ))}
-                          </select>
-                        </label>
-                      </div>
-                    )}
-
-                    <ul>
-                      {lines.map((line, i) => (
-                        <li key={line.sku}>
-                          <div className="era-between">
-                            <b>{line.product}</b>
-                            <strong>{money(totals.breakdown[i].payable)}</strong>
-                          </div>
-                          <small>
-                            {line.sku} &middot; {line.mrpMinor != null && <>MRP {money(line.mrpMinor)} &middot; </>}
-                            {money(line.unitMinor)} each
-                          </small>
-
-                          {items
-                            .find((item) => item.sku === line.sku)
-                            ?.modifiers?.map((option) => (
-                              <label key={option.name}>
-                                <input
-                                  type="checkbox"
-                                  disabled={!!payment}
-                                  checked={!!options[line.sku]?.includes(option.name)}
-                                  onChange={(event) => {
-                                    const checked = event.target.checked;
-                                    setOptions((current) => ({
-                                      ...current,
-                                      [line.sku]: checked
-                                        ? [...(current[line.sku] ?? []), option.name]
-                                        : current[line.sku]?.filter((name) => name !== option.name) ?? [],
-                                    }));
-                                  }}
-                                />
-                                {option.name} +{money(option.priceMinor)} per unit
-                              </label>
+                            <b>{item.product}</b>
+                            <div>
+                              <strong>
+                                {money(item.priceMinor)}
+                                {item.unit && item.unit !== 'pcs' && ' / ' + item.unit}
+                              </strong>
+                              {item.mrpMinor != null && item.mrpMinor > item.priceMinor && (
+                                <span className="mrp-strike">{money(item.mrpMinor)}</span>
+                              )}
+                            </div>
+                            <small>{item.sku} &middot; {item.onHand} on hand</small>
+                            {Object.entries(item.attributes).map(([key, value]) => (
+                              <small key={key}>{key}: {value}</small>
                             ))}
-
-                          <div className="basket-qty-row">
-                            <button
-                              type="button"
-                              className="btn-secondary"
-                              disabled={!!payment}
-                              onClick={() => {
-                                if (line.quantity <= 1) setOptions((current) => ({ ...current, [line.sku]: [] }));
-                                setCart((current) => ({ ...current, [line.sku]: Math.max(0, current[line.sku] - 1) }));
-                              }}
-                              aria-label={`Remove one ${line.product}`}
-                            >
-                              &minus;
-                            </button>
-                            <label>
-                              Quantity {line.unit}
-                              <input
-                                aria-label={`Quantity for ${line.product}`}
-                                type="number"
-                                min={line.allowDecimal ? '0.001' : '1'}
-                                step={line.allowDecimal ? '0.001' : '1'}
-                                max={Math.min(1000, items.find(({ sku }) => sku === line.sku)!.onHand)}
-                                key={line.quantity}
-                                defaultValue={line.quantity}
-                                required
-                                disabled={!!payment}
-                                onKeyDown={(event) => {
-                                  if (event.key === 'Enter') {
-                                    event.preventDefault();
-                                    event.currentTarget.blur();
-                                  }
-                                }}
-                                onBlur={(event) => {
-                                  const field = event.currentTarget;
-                                  const quantity = field.valueAsNumber;
-                                  if (field.validity.valid) setCart((current) => ({ ...current, [line.sku]: quantity }));
-                                  else field.value = String(line.quantity);
-                                }}
-                              />
-                            </label>
-                            <button
-                              type="button"
-                              className="btn-secondary"
-                              aria-label={`Add one ${line.product}`}
-                              disabled={!!payment || line.quantity >= Math.min(1000, items.find((item) => item.sku === line.sku)!.onHand)}
-                              onClick={() => add(line.sku)}
-                            >
-                              +
-                            </button>
-                          </div>
+                          </button>
                         </li>
                       ))}
                     </ul>
+                  ) : (
+                    <EmptyState
+                      title={catalog ? 'No matching products' : 'Catalog not downloaded'}
+                      description={catalog ? 'Clear your search or select another category.' : 'Download the branch catalog from Register setup to begin selling.'}
+                    />
+                  )}
+                </div>
+              </div>
 
-                    {lines.some((line) => line.gst) && (
+              <section className="bill-paper" aria-label="Current bill">
+                <div className="basket-head">
+                  <h3>Current bill <small>{lines.length} {lines.length === 1 ? 'line' : 'lines'}</small></h3>
+                  {lines.length > 0 && (
+                    <button
+                      type="button"
+                      className="btn-secondary btn-sm"
+                      style={{ minHeight: '36px' }}
+                      disabled={busy || !!payment || discount}
+                      onClick={() =>
+                        void run(async () => {
+                          setState(await window.counter.parkSale(operationId, checkoutLines, customerCode));
+                          setCart({});
+                          setOptions({});
+                          setCustomer('');
+                          setCashPart('');
+                          setBuyerDetails(blankBuyer);
+                          setDestination('');
+                          setTender('');
+                          setReduction('');
+                          setQuery('');
+                          setLastReceipt('');
+                          setOperationId(crypto.randomUUID());
+                          setNotice('Sale parked on this register.');
+                        })
+                      }
+                    >
+                      <PauseCircle size={15} aria-hidden="true" /> Park sale
+                    </button>
+                  )}
+                </div>
+
+                {!lines.length && <p className="empty-cart">Scan a barcode or choose a product to start a sale.</p>}
+                {!lines.length &&
+                  state.parked.map((draft) => (
+                    <button
+                      key={draft.id}
+                      className="btn-secondary"
+                      style={{ justifyContent: 'space-between' }}
+                      disabled={busy || !!payment}
+                      onClick={() =>
+                        void run(async () => {
+                          const parked = await window.counter.resumeSale(draft.id);
+                          if (parked.some((line) => !items.some((item) => item.sku === line.sku)))
+                            throw new Error('A parked product is missing from this catalog');
+                          setOptions(Object.fromEntries(parked.map((line) => [line.sku, line.modifierNames ?? []])));
+                          setCart(Object.fromEntries(parked.map((line) => [line.sku, line.quantity])));
+                          setCustomer(draft.customerCode ?? '');
+                          setOperationId(draft.id);
+                          setNotice('Parked sale resumed at current catalog prices.');
+                        })
+                      }
+                    >
+                      <PlayCircle size={16} aria-hidden="true" />
+                      <span>Resume {draft.items} lines &middot; {new Date(draft.parkedAt).toLocaleTimeString()}</span>
+                    </button>
+                  ))}
+
+                <fieldset className="bill-items" disabled={busy} aria-label="Bill items">
+                  {lines.length > 0 && <div className="bill-columns" aria-hidden="true"><span>Item / rate</span><span>Quantity</span><span>Amount</span></div>}
+                  <ul className="bill-lines">
+                    {lines.map((line, i) => (
+                      <li key={line.sku}>
+                        <div className="bill-item">
+                          <b>{line.product}</b>
+                          <small>
+                            {line.sku} &middot; {line.mrpMinor != null && <>MRP {money(line.mrpMinor)} &middot; </>}
+                            {money(line.unitMinor)} / {line.unit || 'unit'}
+                          </small>
+                        </div>
+
+                        {items
+                          .find((item) => item.sku === line.sku)
+                          ?.modifiers?.map((option) => (
+                            <label key={option.name}>
+                              <input
+                                type="checkbox"
+                                disabled={!!payment}
+                                checked={!!options[line.sku]?.includes(option.name)}
+                                onChange={(event) => {
+                                  const checked = event.target.checked;
+                                  setOptions((current) => ({
+                                    ...current,
+                                    [line.sku]: checked
+                                      ? [...(current[line.sku] ?? []), option.name]
+                                      : current[line.sku]?.filter((name) => name !== option.name) ?? [],
+                                  }));
+                                }}
+                              />
+                              {option.name} +{money(option.priceMinor)} per unit
+                            </label>
+                          ))}
+
+                        <div className="basket-qty-row">
+                          <button
+                            type="button"
+                            className="btn-secondary"
+                            disabled={!!payment}
+                            onClick={() => {
+                              if (line.quantity <= 1) setOptions((current) => ({ ...current, [line.sku]: [] }));
+                              setCart((current) => ({ ...current, [line.sku]: Math.max(0, current[line.sku] - 1) }));
+                            }}
+                            aria-label={`Remove one ${line.product}`}
+                          >
+                            &minus;
+                          </button>
+                          <label>
+                            <input
+                              aria-label={`Quantity for ${line.product}`}
+                              type="number"
+                              min={line.allowDecimal ? '0.001' : '1'}
+                              step={line.allowDecimal ? '0.001' : '1'}
+                              max={Math.min(1000, items.find(({ sku }) => sku === line.sku)!.onHand)}
+                              key={line.quantity}
+                              defaultValue={line.quantity}
+                              required
+                              disabled={!!payment}
+                              onKeyDown={(event) => {
+                                if (event.key === 'Enter') {
+                                  event.preventDefault();
+                                  event.currentTarget.blur();
+                                }
+                              }}
+                              onBlur={(event) => {
+                                const field = event.currentTarget;
+                                const quantity = field.valueAsNumber;
+                                if (field.validity.valid) setCart((current) => ({ ...current, [line.sku]: quantity }));
+                                else field.value = String(line.quantity);
+                              }}
+                            />
+                          </label>
+                          <button
+                            type="button"
+                            className="btn-secondary"
+                            aria-label={`Add one ${line.product}`}
+                            disabled={!!payment || line.quantity >= Math.min(1000, items.find((item) => item.sku === line.sku)!.onHand)}
+                            onClick={() => add(line.sku)}
+                          >
+                            +
+                          </button>
+                        </div>
+                        <strong className="bill-amount">{money(totals.breakdown[i].payable)}</strong>
+                      </li>
+                    ))}
+                  </ul>
+                </fieldset>
+                {lines.length > 0 && (
+                  <fieldset disabled={busy} className="bill-options" aria-label="Bill options">
+                {!!catalog?.customers?.length && (
+                  <details className={method === 'credit' ? 'credit-customer' : undefined} key={operationId} open={method === 'credit' || undefined}>
+                    <summary><User size={14} aria-hidden="true" /> {catalog.customers.find((customer) => customer.code === customerCode)?.name || 'Walk-in customer'}</summary>
+                    <div className="era-stack">
                       <label>
-                        Place of supply
-                        <select required disabled={!!payment} value={placeOfSupply ?? ''} onChange={(e) => setDestination(e.target.value)}>
-                          {Object.entries(gstStates)
-                            .sort()
-                            .map(([code, name]) => (
-                              <option key={code} value={code}>{code} &middot; {name}</option>
+                        Find customer
+                        <input form="collect-bill"
+                          type="search"
+                          value={customerQuery}
+                          disabled={!!payment}
+                          onChange={(e) => searchCustomer(e.target.value)}
+                          placeholder="Phone, name or code"
+                        />
+                      </label>
+                      <label>
+                        Customer
+                        <select form="collect-bill" name="customerCode" disabled={!!payment} value={customerCode ?? ''} onChange={(e) => setCustomer(e.target.value)}>
+                          <option value="">Walk-in sale</option>
+                          {catalog.customers
+                            .filter((c) => c.code === customerCode || [c.name, c.code, c.phone].some((v) => v?.toLowerCase().includes(customerQuery.trim().toLowerCase())))
+                            .map((customer) => (
+                              <option key={customer.code} value={customer.code}>
+                                {customer.name} &middot; {customer.code}
+                              </option>
                             ))}
                         </select>
                       </label>
-                    )}
+                    </div>
+                  </details>
+                )}
 
-                    {lines.some((line) => line.gst) && (
-                      <details open={totals.total >= 5000000 || undefined}>
-                        <summary>Buyer details{totals.total >= 5000000 ? ' (required)' : ''}</summary>
-                        <div className="era-stack" style={{ gap: '0.55rem' }}>
-                          {(['name', 'address', 'gstin', 'deliveryAddress'] as const).map((key) => (
-                            <label key={key}>
-                              {{ name: 'Buyer name', address: 'Billing address', gstin: 'Buyer GSTIN (if registered)', deliveryAddress: 'Delivery address (if different)' }[key]}
-                              <input
-                                disabled={!!payment}
-                                maxLength={key === 'name' ? 120 : key === 'gstin' ? 15 : 400}
-                                value={buyer?.[key] ?? ''}
-                                onChange={(e) => setBuyerDetails({ ...buyerDetails, [key]: key === 'gstin' ? e.target.value.toUpperCase() : e.target.value })}
-                              />
-                            </label>
+                {lines.some((line) => line.gst) && (
+                  <details open={totals.total >= 5000000 || !placeOfSupply || undefined}>
+                    <summary>GST invoice details{totals.total >= 5000000 ? ' (required)' : ''}</summary>
+                    <label>
+                      Place of supply
+                      <select form="collect-bill" required disabled={!!payment} value={placeOfSupply ?? ''} onChange={(e) => setDestination(e.target.value)}>
+                        {Object.entries(gstStates)
+                          .sort()
+                          .map(([code, name]) => (
+                            <option key={code} value={code}>{code} &middot; {name}</option>
                           ))}
-                        </div>
-                      </details>
-                    )}
+                      </select>
+                    </label>
+                    <div className="era-stack" style={{ gap: '0.55rem' }}>
+                      {(['name', 'address', 'gstin', 'deliveryAddress'] as const).map((key) => (
+                        <label key={key}>
+                          {{ name: 'Buyer name', address: 'Billing address', gstin: 'Buyer GSTIN (if registered)', deliveryAddress: 'Delivery address (if different)' }[key]}
+                          <input form="collect-bill"
+                            disabled={!!payment}
+                            maxLength={key === 'name' ? 120 : key === 'gstin' ? 15 : 400}
+                            value={buyer?.[key] ?? ''}
+                            onChange={(e) => setBuyerDetails({ ...buyerDetails, [key]: key === 'gstin' ? e.target.value.toUpperCase() : e.target.value })}
+                          />
+                        </label>
+                      ))}
+                    </div>
+                  </details>
+                )}
 
-                    <dl className="totals-list">
-                      <dt>Before tax and discount</dt>
-                      <dd>{money(totals.total - totals.tax + discountMinor)}</dd>
-                      <dt>Tax</dt>
-                      <dd>{money(totals.tax - totals.cess)}</dd>
-                      {totals.cess > 0 && (
-                        <>
-                          <dt>Cess</dt>
-                          <dd>{money(totals.cess)}</dd>
-                        </>
-                      )}
-                      <dt>Discount</dt>
-                      <dd>{money(discountMinor)}</dd>
-                    </dl>
-                    {totals.savings > 0 && (
-                      <Badge state="synced">You saved {money(totals.savings)}</Badge>
-                    )}
-                    <p className="total">
-                      <span>Amount due</span>
-                      <strong>{money(totals.total)}</strong>
-                    </p>
-
-                    {!payment && (
+                <details>
+                  <summary>Bill breakdown</summary>
+                  <dl className="totals-list">
+                    <dt>Before tax and discount</dt>
+                    <dd>{money(totals.total - totals.tax + discountMinor)}</dd>
+                    <dt>{lines.some((line) => line.gst) ? 'GST' : 'Tax'}</dt>
+                    <dd>{money(totals.tax - totals.cess)}</dd>
+                    {totals.cess > 0 && (
                       <>
-                        <button
-                          type="button"
-                          className="btn-secondary"
-                          aria-expanded={discount}
-                          onClick={() => {
-                            setDiscount(!discount);
-                            setCoupon('');
-                            setReduction('');
-                          }}
-                        >
-                          <Tag size={15} aria-hidden="true" /> {discount ? 'Cancel discount' : 'Request discount'}
-                        </button>
-                        {discount && (
-                          <div className="era-stack" style={{ gap: '0.55rem', padding: '0.75rem', background: 'var(--surface-2)', borderRadius: 'var(--r-sm)' }}>
-                            {!!catalog?.discountPolicy?.offers.length && (
-                              <label>
-                                Coupon code
-                                <input name="coupon" value={coupon} onChange={(e) => setCoupon(e.target.value.toUpperCase())} />
-                              </label>
-                            )}
-                            {invalidOffer && <p role="alert">Coupon is expired or does not apply to this cart.</p>}
-                            {!offerCode && (
-                              <label>
-                                Discount ({currency})
-                                <input name="discount" value={reduction} onChange={(e) => setReduction(e.target.value)} type="number" min=".01" step=".01" required />
-                              </label>
-                            )}
-                            {!offerCode && <small>Cashier limit {money(quote.limit)}</small>}
-                          </div>
-                        )}
+                        <dt>Cess</dt>
+                        <dd>{money(totals.cess)}</dd>
                       </>
                     )}
+                    <dt>Discount</dt>
+                    <dd>{money(discountMinor)}</dd>
+                  </dl>
+                </details>
+                {totals.savings > 0 && (
+                  <Badge state="synced">You saved {money(totals.savings)}</Badge>
+                )}
+
+                {!payment && (
+                  <>
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      aria-expanded={discount}
+                      onClick={() => {
+                        setDiscount(!discount);
+                        setCoupon('');
+                        setReduction('');
+                      }}
+                    >
+                      <Tag size={15} aria-hidden="true" /> {discount ? 'Cancel discount' : 'Request discount'}
+                    </button>
+                    {discount && (
+                      <div className="era-stack" style={{ gap: '0.55rem', padding: '0.75rem', background: 'var(--surface-2)', borderRadius: 'var(--r-sm)' }}>
+                        {!!catalog?.discountPolicy?.offers.length && (
+                          <label>
+                            Coupon code
+                            <input form="collect-bill" name="coupon" value={coupon} onChange={(e) => setCoupon(e.target.value.toUpperCase())} />
+                          </label>
+                        )}
+                        {invalidOffer && <p role="alert">Coupon is expired or does not apply to this cart.</p>}
+                        {!offerCode && (
+                          <label>
+                            Discount ({currency})
+                            <input form="collect-bill" name="discount" value={reduction} onChange={(e) => setReduction(e.target.value)} type="number" min=".01" step=".01" required />
+                          </label>
+                        )}
+                        {!offerCode && <small>Cashier limit {money(quote.limit)}</small>}
+                      </div>
+                    )}
+                  </>
+                )}
+
+                  </fieldset>
+                )}
+              </section>
+            </div>
+            <aside className="basket" aria-label="Payment">
+
+              <p className="total"><span>Amount due</span><strong>{money(totals.total)}</strong></p>
+              {lines.length > 0 && (
+                <form id="collect-bill" ref={saleForm} onSubmit={sell}>
+                  <fieldset aria-label="Collect payment" disabled={busy}>
 
                     {catalog?.currency === 'INR' && !payment && (
                       <div className="payment-methods" aria-label="Payment method">
@@ -1023,25 +1041,26 @@ export function Checkout({
                     {((!payment && ((needsApproval && method !== 'card') || method === 'cash' || catalog?.currency !== 'INR')) ||
                       (payment && fallback && payment.status !== 'paid')) && (
                       <>
+                        <label>
+                          Cash tendered ({currency})
+                          <input name="tendered" value={tender} onChange={(e) => setTender(e.target.value)} type="number" min={(totals.total / 100).toFixed(2)} step=".01" required />
+                        </label>
                         <div className="quick-tender-row">
                           <button type="button" className="btn-secondary btn-sm" onClick={() => setTender((totals.total / 100).toFixed(2))}>
                             Exact
                           </button>
-                          {[100, 200, 500].map((bill) => (
+                          {cashSuggestions.map((amount) => (
                             <button
-                              key={bill}
+                              key={amount}
                               type="button"
                               className="btn-secondary btn-sm"
-                              onClick={() => setTender(String(Math.ceil(totals.total / 100 / bill) * bill))}
+                              onClick={() => setTender(String(amount))}
                             >
-                              {currency === 'USD' ? `$${bill}` : `₹${bill}`}
+                              {money(amount * 100)}
                             </button>
                           ))}
                         </div>
-                        <label>
-                          Cash tendered ({currency})
-                          <input name="tendered" value={tender} onChange={(e) => setTender(e.target.value)} type="number" min="0" step=".01" required />
-                        </label>
+
                         {tender && (
                           <p style={{ margin: 0, fontWeight: 700, color: 'var(--pine)' }}>
                             Change {money(Math.max(0, Math.round(Number(tender) * 100) - totals.total))}

@@ -114,16 +114,24 @@ function Counter() {
 
   return (
     <>
-      <header className="mast">
+      <header className="mast counter-mast">
         <span className="brand">ERA POS</span>
         <div className="counter-mast-meta">
           <span className="counter-chip">
             {paired ? `Branch ${paired.branchId} · Register ${paired.registerId}` : 'Register setup'}
           </span>
-          {catalog && (
-            <span className="counter-chip">
-              v{catalog.version} · {catalog.currency}
-            </span>
+          {paired && access.active && (
+            <div className="cashier-session-bar">
+              <span>{access.active.name}</span>
+              <button
+                type="button"
+                className="btn-secondary btn-sm"
+                style={{ minHeight: '36px' }}
+                onClick={() => void window.counter.lock()}
+              >
+                <Lock size={14} aria-hidden="true" /> Lock
+              </button>
+            </div>
           )}
           <button
             type="button"
@@ -245,17 +253,7 @@ function Counter() {
               })}
             </nav>
 
-            <div className="cashier-session-bar">
-              <span>Signed in as {access.active.name}</span>
-              <button
-                type="button"
-                className="btn-secondary btn-sm"
-                style={{ minHeight: '36px' }}
-                onClick={() => void window.counter.lock()}
-              >
-                <Lock size={14} aria-hidden="true" /> Lock counter
-              </button>
-            </div>
+
           </div>
         )}
 
