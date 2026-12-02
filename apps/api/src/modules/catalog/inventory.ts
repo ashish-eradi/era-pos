@@ -2,7 +2,7 @@ import { validQuantity } from '@era/contracts';
 import { inventory, moveStock } from './stock';
 import { receivePurchase } from './purchase-orders';
 import { randomUUID } from 'node:crypto';
-import { BadRequestException, Body, ConflictException, Controller, Get, Headers, Inject, NotFoundException, Param, Post } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Get, Headers, Inject, NotFoundException, Param, Post, Query } from '@nestjs/common';
 import type { Pool } from 'pg';
 import { branchActor } from '../merchant/branch-access';
 import { MERCHANT_DATABASE } from '../merchant/merchant.controller';
@@ -36,6 +36,23 @@ export class InventoryController {
         FROM stock_transfers t WHERE t.merchant_id=$1 AND (t.origin=$2 OR t.destination=$2)
         ORDER BY (t.status IN ('partial','in_transit')) DESC,t.created_at DESC,t.id`,[merchant,branch]);
       return { items, documents: rows, orders:orders.rows, stores:stores.rows, transfers:transfers.rows };
+    });
+  }
+
+  @Get(':sku/movements')
+  movements(@Param('merchantId') merchant: string, @Param('branchId') branch: string, @Param('sku') sku: string,
+    @Query('before') before: string | undefined, @Headers('authorization') auth?: string) {
+    return transaction(this.database, async client => {
+      await branchActor(client, merchant, branch, operators, auth);
+      const scope = [merchant, branch, sku];
+      const item = await client.query('SELECT 1 FROM branch_catalog WHERE merchant_id=$1 AND branch_id=$2 AND sku=$3', scope);
+      if (!item.rowCount) throw new NotFoundException();
+      const { rows } = await client.query(`SELECT id, kind, quantity::float8 AS quantity, created_at AS "createdAt"
+        FROM stock_movements WHERE merchant_id=$1 AND branch_id=$2 AND sku=$3
+          AND ($4::uuid IS NULL OR (created_at,id) < (SELECT created_at,id FROM stock_movements
+            WHERE merchant_id=$1 AND branch_id=$2 AND sku=$3 AND id=$4))
+        ORDER BY created_at DESC,id DESC LIMIT 51`, [...scope, before === undefined ? null : uuid(before, 'movement')]);
+      return { movements: rows.slice(0, 50), next: rows.length > 50 ? rows[49].id : null };
     });
   }
 
