@@ -142,7 +142,7 @@ async function evaluate(url, expression, awaitPromise = false) {
   const socket = new WebSocket(url);
   try {
     await once(socket, 'open', { signal: AbortSignal.timeout(3000) });
-    const message = once(socket, 'message', { signal: AbortSignal.timeout(3000) });
+    const message = once(socket, 'message', { signal: AbortSignal.timeout(awaitPromise ? 20000 : 5000) });
     socket.send(JSON.stringify({
       id: 1, method: 'Runtime.evaluate', params: { expression, returnByValue: true, awaitPromise },
     }));
@@ -195,7 +195,7 @@ async function launch(activate = false,resumePayment=false) {
             return true;
           })()
         `)) download = false;
-        if (page && await evaluate(page.webSocketDebuggerUrl,'!!window.counter && !window.checkedLock')) {
+        if (page && await evaluate(page.webSocketDebuggerUrl,'!!document.querySelector(\'[aria-labelledby="checkout-title"]\') && !window.checkedLock')) {
           await evaluate(page.webSocketDebuggerUrl,`(async () => {
             if (!(await window.counter.cashierAccess()).active) return;
             await window.counter.lock();
@@ -215,7 +215,7 @@ async function launch(activate = false,resumePayment=false) {
             if (pin) {pin.value='123456';pin.form.requestSubmit();return false;}
             const next = window.checkoutStep ?? ${resumePayment ? 5 : 0};
             const checkout = document.querySelector('[aria-labelledby="checkout-title"]');
-            if (!checkout) return false;
+            if (!checkout || !window.checkedLock) return false;
             const open = button('Open shift');
             const add = checkout.querySelector('.product-tile[aria-label^="Add A5 notebook,"]:enabled');
             const complete = button('Complete cash sale');

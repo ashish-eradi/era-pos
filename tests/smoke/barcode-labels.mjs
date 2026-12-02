@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { BrowserWindow } from 'electron';
+import { BrowserWindow, nativeImage } from 'electron';
 import { BinaryBitmap, HybridBinarizer, RGBLuminanceSource, MultiFormatReader } from '@zxing/library';
 
 export async function checkBarcodeLabels(run,waitFor,codes) {
@@ -17,7 +17,7 @@ export async function checkBarcodeLabels(run,waitFor,codes) {
     [...document.querySelectorAll('button')].find(b=>b.textContent==='Print 3 labels').click();`);
   assert.ok(await run('window.labelDialogOpened'));
   const markup=await run("document.querySelector('iframe.label-printer').contentDocument.documentElement.outerHTML");
-  const page=new BrowserWindow({show:false,width:900,height:900,webPreferences:{backgroundThrottling:false}});
+  const page=new BrowserWindow({show:false,width:900,height:900,webPreferences:{offscreen:true,backgroundThrottling:false}});
   try {
     await page.loadURL('data:text/html;charset=utf-8,'+encodeURIComponent(markup));
     const pdf=await page.webContents.printToPDF({preferCSSPageSize:true,printBackground:true});
@@ -26,19 +26,27 @@ export async function checkBarcodeLabels(run,waitFor,codes) {
     const box=objects.match(/\/MediaBox\s*\[0 0 ([\d.]+) ([\d.]+)\]/);
     assert.ok(box && Math.abs(Number(box[1])-50*72/25.4)<1 && Math.abs(Number(box[2])-30*72/25.4)<1,'PDF must match selected label stock');
 
-    page.webContents.setZoomFactor(203/96);
-    const {bounds,viewport}=await page.webContents.executeJavaScript(`new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>{
-      resolve({viewport:innerWidth,bounds:[...document.querySelectorAll('.barcode-label')].map(el=>el.getBoundingClientRect().toJSON())});
-    })))`);
-    const sheet=await page.webContents.capturePage();
-    const scale=sheet.getSize().width/viewport;
-    const decoded=bounds.map(rect=>{
-      const label=sheet.crop({x:Math.round(rect.x*scale),y:Math.round(rect.y*scale),width:Math.round(rect.width*scale),height:Math.round(rect.height*scale)});
+    // Render the complete sheet at thermal-printer resolution, independent of the runner display.
+    const renderer=page.webContents.debugger;
+    renderer.attach();
+    await renderer.sendCommand('Emulation.setDeviceMetricsOverride',{
+      width:900,height:900,deviceScaleFactor:203/96,mobile:false,
+    });
+    const bounds=await page.webContents.executeJavaScript(`[...document.querySelectorAll('.barcode-label')]
+      .map(el=>el.getBoundingClientRect().toJSON())`);
+    const decoded=[];
+    for (const {x,y,width:cssWidth,height:cssHeight} of bounds) {
+      const {data}=await renderer.sendCommand('Page.captureScreenshot',{
+        format:'png',captureBeyondViewport:true,clip:{x,y,width:cssWidth,height:cssHeight,scale:1},
+      });
+      const label=nativeImage.createFromBuffer(Buffer.from(data,'base64'),{scaleFactor:1});
       const {width,height}=label.getSize();
       const pixels=label.toBitmap();
       const gray=Uint8ClampedArray.from({length:width*height},(_,i)=>pixels[i*4]);
-      return new MultiFormatReader().decode(new BinaryBitmap(new HybridBinarizer(new RGBLuminanceSource(gray,width,height)))).getText();
-    });
+      assert.ok(Math.abs(width-50*203/25.4)<3 && Math.abs(height-30*203/25.4)<3,'Expected a 203 DPI label bitmap');
+      decoded.push(new MultiFormatReader().decode(new BinaryBitmap(new HybridBinarizer(new RGBLuminanceSource(gray,width,height)))).getText());
+    }
+    renderer.detach();
     assert.deepEqual(decoded,[codes.COFFEE,codes.COFFEE,codes.TEA]);
     await run(`const stock=document.querySelector('.label-printer').closest('form').querySelector('select');
       stock.value='1';stock.dispatchEvent(new Event('change',{bubbles:true}));`);
