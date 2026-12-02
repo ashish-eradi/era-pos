@@ -1,3 +1,4 @@
+import { currencyFormatter } from '@era/ui';
 import { useRef, useState } from 'react';
 import { UserPlus, Edit3, Wallet, ReceiptText, ChevronRight } from 'lucide-react';
 import { AlertBanner, Badge, Card, EmptyState } from '@era/ui';
@@ -238,7 +239,7 @@ export function Customers({ path, token, timezone }: { path: string; token: stri
                       >
                         <span>
                           {new Date(sale.occurredAt).toLocaleString(undefined, { timeZone: timezone })} &middot;{' '}
-                          {new Intl.NumberFormat(undefined, { style: 'currency', currency: sale.currency }).format(sale.totalMinor / 100)}
+                          {currencyFormatter(sale.currency).format(sale.totalMinor / 100)}
                         </span>
                         <span style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>{open ? 'Hide items' : 'View items'}</span>
                       </button>

@@ -165,7 +165,7 @@ async function main() {
           crossStore:{soldAt:'West',returnedAt:'Central',saleBranchId:'West',returnBranchId:'Central'}}] :
         path.endsWith('/customers') ? [...customers.values()] : path.endsWith('/C-1/khata') ? khata :
         path.endsWith('/C-1/purchases') ? [{id:'linked-sale',register:'A',occurredAt:'2026-11-24T10:00:00Z',currency:'INR',totalMinor:500,lines:[{sku:'TEA',product:'Tea',quantity:1}]}] :
-        path.endsWith('/dashboard') ? {currency:'INR',returns:0,products:[],categories:[],buckets:[],
+        path.endsWith('/dashboard') ? {currency:path.includes('/Central/')?'USD':'INR',returns:0,products:[],categories:[],buckets:[],
           registers:[{id:'A',name:'Till A',provisional:false}]} :
         path.endsWith('/catalog/items') ? ['TEA','COFFEE'].map(sku=>({sku,product:sku,barcode:codes[sku],currency:path.includes('/Central/')?'USD':'INR',priceMinor:prices.get(sku) ?? 4995,modifiers:modifiers.get(sku),photo:photos.get(sku)})) :
         path.endsWith('/gstr1') ? {branch:'West',month:'2026-11',sales:[],notes:[]} :
@@ -214,6 +214,11 @@ async function main() {
     if (process.env.ERA_UI_CAPTURE) {
       await writeFile(process.env.ERA_UI_CAPTURE,(await win.webContents.capturePage()).toPNG());
     }
+    await waitFor("document.querySelector('.entry-nav [aria-current=page]')?.textContent==='Sign in'");
+    await run("[...document.querySelectorAll('.entry-nav button')].find(b=>b.textContent==='New store').click()");
+    await waitFor("document.querySelector('.entry-nav [aria-current=page]')?.textContent==='New store' && document.body.innerText.includes('Send email verification')");
+    await run("[...document.querySelectorAll('.entry-nav button')].find(b=>b.textContent==='Invitation').click()");
+    await waitFor("!!document.querySelector('input[name=code][type=password]')");
     await run(`const code = document.querySelector('input[name=code][type=password]'); code.value='test'; code.form.requestSubmit()`);
     await waitFor("document.body.innerText.includes('Till A')");
     await win.loadURL(`http://127.0.0.1:${server.address().port}`);

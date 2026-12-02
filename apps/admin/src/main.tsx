@@ -52,10 +52,11 @@ function Admin() {
         }} />}
       </nav>
     </header>
-    <main className="canvas">{!staff ? <>
+    <main className="canvas">{!staff ? <section className="staff-entry" aria-labelledby="staff-entry-title">
+      <h1 id="staff-entry-title">Staff access</h1>
       {error && <p role="alert">{error}</p>}
       <Action title="Staff sign in" description="Use your ERA staff account. Password recovery is available on the sign-in screen." run={async () => { await startLogin(); return ''; }} />
-    </> : showSupport ? <SupportHome token={staff.token} /> : <PlatformHome token={staff.token} />}</main>
+    </section> : showSupport ? <SupportHome token={staff.token} /> : <PlatformHome token={staff.token} />}</main>
   </>;
 }
 

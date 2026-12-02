@@ -21,6 +21,10 @@ export type SubscriptionDetail = {
   invoices: Invoice[];
 };
 
+export function currencyFormatter(currency: string) {
+  return new Intl.NumberFormat(currency === 'INR' ? 'en-IN' : undefined, { currency, style: 'currency' });
+}
+
 export function invoiceMoney(invoice: Invoice, amount: string) {
-  return new Intl.NumberFormat(undefined, { currency: invoice.currency, style: 'currency' }).format(Number(amount) / 100);
+  return currencyFormatter(invoice.currency).format(Number(amount) / 100);
 }
