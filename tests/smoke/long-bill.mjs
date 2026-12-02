@@ -1,0 +1,88 @@
+﻿import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { setTimeout as delay } from 'node:timers/promises';
+
+export async function checkLongBill(url, evaluate) {
+  const socket = new WebSocket(url);
+  await once(socket, 'open');
+  let id = 0;
+  async function command(method, params) {
+    const reply = once(socket, 'message', {signal: AbortSignal.timeout(5000)});
+    socket.send(JSON.stringify({id: ++id, method, params}));
+    const message = JSON.parse((await reply)[0].data);
+    assert.ok(!message.error, JSON.stringify(message.error));
+    return message.result;
+  }
+  const run = expression => evaluate(url, expression);
+  async function key(key, code) {
+    for (const type of ['keyDown', 'keyUp'])
+      await command('Input.dispatchKeyEvent', {type, key, windowsVirtualKeyCode: code, ...(key === 'Enter' && type === 'keyDown' && {text: '\r'})});
+  }
+  const scan = "document.querySelector('.search-bar-box input')";
+  const rows = "document.querySelectorAll('.scan-bill tbody tr')";
+  async function check(expression) {
+    for (let i = 0; i < 30; i++) {
+      if (await run(expression)) return;
+      await delay(50);
+    }
+    assert.fail(expression + '\n' + await run("JSON.stringify({focus:document.activeElement.outerHTML.slice(0,250),text:document.body.innerText.slice(0,1800)})"));
+  }
+  async function enter(text) {
+    await command('Input.insertText', {text});
+    await key('Enter', 13);
+  }
+  async function verify(line, count, units) {
+    await check(rows + '.length === ' + count);
+    await check("document.querySelector('tr[data-latest=true] td:nth-child(3)')?.textContent === 'OAT-" + line + "'");
+    await check("document.querySelector('.total strong').textContent === '₹" + (units * 10).toFixed(2) + "'");
+  }
+  async function barcode(index, count = index, units = index) {
+    await enter(String(8900000000000 + index));
+    await verify(index, count, units);
+    await check('document.activeElement === ' + scan);
+  }
+  try {
+    const viewport = height => command('Emulation.setDeviceMetricsOverride', {width: 1440, height, deviceScaleFactor: 1, mobile: false});
+    await viewport(1000);
+    await key('F5', 116);
+    for (let i = 1; i <= 20; i++) await barcode(i);
+    const height = await run("Math.ceil((document.querySelector('.scan-bill thead').offsetHeight + 12 * document.querySelector('.scan-bill tbody tr').offsetHeight + 2) / 0.54)");
+    await viewport(height);
+    await run("document.querySelector('.bill-scroll').scrollTop = document.querySelector('.bill-scroll').scrollHeight");
+    await check("document.querySelector('.scan-bill tbody tr:nth-child(9)').getBoundingClientRect().top >= document.querySelector('.scan-bill thead').getBoundingClientRect().bottom - 2");
+    await check("document.querySelector('tr[data-latest=true]').getBoundingClientRect().bottom <= innerHeight");
+    mkdirSync('.npm-cache/cashier-review', {recursive: true});
+    const shot = await command('Page.captureScreenshot', {format: 'png'});
+    writeFileSync('.npm-cache/cashier-review/scan-checkout-20.png', Buffer.from(shot.data, 'base64'));
+    await barcode(2, 20, 21);
+    await check(rows + "[1].querySelector('input[type=number]').value === '2'");
+    await enter('unknown-item');
+    await verify(2, 20, 21);
+    await check("document.querySelector('.scan-error').textContent.includes('Unknown')");
+    await enter('8900000001023');
+    await verify(2, 20, 21);
+    await check("document.querySelector('.scan-error').textContent.includes('Multiple variants')");
+    await enter('OAT-21');
+    await verify(21, 21, 22);
+    await run("document.querySelector('.browse-toggle').click()");
+    await check("document.querySelectorAll('.lookup-result').length === 20");
+    await run("const pack = [...document.querySelectorAll('.lookup-filters label')].find(label => label.textContent.startsWith('Pack size')).querySelector('select'); pack.value = '220 g'; pack.dispatchEvent(new Event('change', {bubbles:true}))");
+    await check("document.querySelectorAll('.lookup-result').length === 1");
+    await run("document.querySelector('.lookup-dialog input').focus()");
+    await key('ArrowDown', 40);
+    await key('Enter', 13);
+    await verify(22, 22, 23);
+    await check("document.activeElement === document.querySelector('.lookup-dialog input')");
+    await key('F5', 116);
+    await check('document.activeElement === ' + scan);
+    for (let i = 23; i <= 50; i++) await barcode(i, i, i + 1);
+    await check("document.querySelector('.bill-scroll').scrollTop > 0 && document.querySelector('.total').getBoundingClientRect().top >= 0");
+    await run("document.querySelector('input[name=tendered]').focus()");
+    await command('Input.insertText', {text: '600'});
+    await check("document.activeElement.name === 'tendered' && document.querySelector('.basket').textContent.includes('Change ₹90.00')");
+    await key('F9', 120);
+    await check("document.querySelector('.checkout-toast')?.textContent.includes('Sale saved. Change ₹90.00')");
+    console.log('1,025 SKUs, 50 bill lines, ₹510 total, ₹600 received, ₹90 change; 20-line preview captured.');
+  } finally { socket.close(); }
+}

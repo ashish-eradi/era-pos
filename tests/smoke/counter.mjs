@@ -11,6 +11,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import electron from 'electron';
 
 const profile = mkdtempSync(join(tmpdir(), 'era-pos-counter-'));
+const longBill = process.argv.includes('--long-bill');
 const cardMode=process.argv.includes('--card');
 const code = randomBytes(32).toString('base64url');
 let activationCount = 0;
@@ -58,6 +59,7 @@ const server = createServer(async (request, response) => {
     return;
   }
   if (request.url === '/v1/devices/cash-sales') {
+    if (longBill) { response.writeHead(503).end(); return; }
     assert.deepEqual(input.operation.payload.lines[0].modifiers,[{name:'Gift wrap',priceMinor:2000}]);
     assert.equal(input.operation.payload.lines[0].unitMinor,14900);
     assert.equal(input.deviceId, device);
@@ -122,7 +124,10 @@ const server = createServer(async (request, response) => {
       merchantId: 'fixture-in', branchId: 'central', registerId: 'counter-1', currency: 'INR', version: '1',
       discountPolicy:{id:'12345678-1234-4234-8234-123456789012',cap:{kind:'flat',value:100},offers:[{kind:'flat',value:500,code:'SAVE5',sku:'NOTE-A5'}]},
       customers:[{code:'C-1',name:'Test shopper'}],invoiceSeries:'42',gstRates:{Stationery:18},gstInclusive:true,receiptGstin:'27ABCDE1234F1Z5',
-      items: [{ category:'Stationery',hsn:'4820',sku: 'NOTE-A5', product: 'A5 notebook', barcode: '0012345678905', modifiers:[{name:'Gift wrap',priceMinor:2000}], priceMinor: 12900, onHand: 2, attributes: {},
+      items: [...(longBill ? Array.from({length: 1024}, (_, index) => ({
+        sku: index === 1023 ? '8900000001023' : 'OAT-' + (index + 1), product: 'Rolled oats', barcode: String(8900000000000 + index + 1),
+        category: 'Grocery', priceMinor: 1000, onHand: 12, attributes: { 'Pack size': (index + 1) * 10 + ' g' },
+      })) : []), { category:'Stationery',hsn:'4820',sku: 'NOTE-A5', product: 'A5 notebook', barcode: '0012345678905', modifiers:[{name:'Gift wrap',priceMinor:2000}], priceMinor: 12900, onHand: 2, attributes: {},
         photo:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWV8AAAAASUVORK5CYII=' }],
     }));
     return;
@@ -204,6 +209,11 @@ async function launch(activate = false,resumePayment=false) {
             window.checkedLock=true;
           })()`,true);
         }
+        if (longBill && page && await evaluate(page.webSocketDebuggerUrl, "!!document.querySelector('.search-bar-box input') && window.checkedLock")) {
+          const { checkLongBill } = await import('./long-bill.mjs');
+          await checkLongBill(page.webSocketDebuggerUrl, evaluate);
+          return;
+        }
         if (page && await evaluate(page.webSocketDebuggerUrl, `
           (() => {
             const button = (text) => [...document.querySelectorAll('button')].find(control => {
@@ -217,16 +227,21 @@ async function launch(activate = false,resumePayment=false) {
             const checkout = document.querySelector('[aria-labelledby="checkout-title"]');
             if (!checkout || !window.checkedLock) return false;
             const open = button('Open shift');
-            const add = checkout.querySelector('.product-tile[aria-label^="Add A5 notebook,"]:enabled');
+            const scan = checkout.querySelector('.search-bar-box input');
+            function enterCode(code) {
+              scan.focus();
+              Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(scan, code);
+              scan.dispatchEvent(new Event('input', {bubbles:true}));
+              scan.form.requestSubmit();
+            }
             const complete = button('Complete cash sale');
             if (${!online}) {
               if (next === 0 && open) { window.checkoutStep = 1; open.click(); }
-              if (next === 1 && add?.querySelector('img')?.naturalWidth === 1) {
-                window.checkoutStep = 1.5;
-                for (let scan=0; scan<2; scan++) {
-                  for (const key of [...'0012345678905','Enter'])
-                    document.body.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}));
-                }
+              if (next === 1 && scan) {
+                enterCode('0012345678905'); window.checkoutStep = 1.25;
+              }
+              if (next === 1.25 && complete) {
+                enterCode('NOTE-A5'); window.checkoutStep = 1.5;
               }
               if (next === 1.5 && complete) {
                 const quantity = checkout.querySelector('[aria-label="Quantity for A5 notebook"]');
@@ -279,18 +294,24 @@ async function launch(activate = false,resumePayment=false) {
                 const field=checkout.querySelector('input[name=cardReference]');
                 field.value='slip-59';window.checkoutStep=3;field.form.requestSubmit();
               }
-              return checkout.textContent.includes('1 pending') && checkout.textContent.includes('1 on hand') && Boolean(button('Print receipt'));
+              return checkout.textContent.includes('1 pending') && Boolean(button('Print receipt'));
             }
             const sync = button('Sync sales');
-            if (next === 0 && checkout.textContent.includes('1 pending') && checkout.textContent.includes('1 on hand') && button('Reprint receipt') && sync) {
+            if (next === 0 && checkout.textContent.includes('1 pending') && button('Reprint receipt') && sync) {
               window.checkoutStep = 1;
               sync.click();
             } else if (next === 1 && checkout.textContent.includes('1 pending') && checkout.querySelector('[role=alert]') && sync) {
               window.checkoutStep = 2;
               sync.click();
-            } else if (next === 2 && checkout.textContent.includes('0 pending') && add?.querySelector('img')?.naturalWidth === 1) {
+            } else if (next === 2 && checkout.textContent.includes('0 pending') && scan) {
+              window.checkoutStep = 2.1;
+              button('Find product').click();
+            } else if (next === 2.1 && checkout.querySelector('.lookup-photo')?.naturalWidth === 1) {
+              const result = checkout.querySelector('.lookup-result');
+              if (!result.textContent.includes('1 on hand')) throw new Error('Offline sale stock mismatch');
+              result.click();
+              button('Back to scan').click();
               window.checkoutStep = 3;
-              add.click();
             } else if (next === 3 && button('Split')) {
               window.checkoutStep = 4;
               const customer=checkout.querySelector('select[name=customerCode]');
@@ -317,8 +338,12 @@ async function launch(activate = false,resumePayment=false) {
               if (!${resumePayment}) return true;
               window.checkoutStep = 6;
               button('Confirm cash collected and record split sale').click();
-            } else if (next === 6 && checkout.textContent.includes('0 pending') && checkout.textContent.includes('0 on hand') && button('Close shift')) {
+            } else if (next === 6 && checkout.textContent.includes('0 pending') && button('Close shift')) {
               window.checkoutStep = 7;
+              button('Find product').click();
+            } else if (next === 7 && checkout.querySelector('.lookup-result')) {
+              if (!checkout.querySelector('.lookup-result').textContent.includes('0 on hand')) throw new Error('Split sale stock mismatch');
+              button('Back to scan').click();
               button('Close shift').click();
             } else if (next === 7 && button('Submit blind count')) {
               const submit = button('Submit blind count');
@@ -360,6 +385,7 @@ async function main() {
   await once(server, 'listening');
   try {
     await launch(true);
+    if (longBill) return;
     const path = join(profile, 'counter.sqlite');
     const { maintenanceReady, backupCounter } = await import('../../apps/counter/dist/main/recovery.js');
     const db = new DatabaseSync(path, { readOnly: false });

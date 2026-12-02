@@ -715,3 +715,8 @@ html[data-theme="dark"] .product-tile strong { color: var(--lime); }
 .lookup-result small { display: block; color: var(--muted); }
 .lookup-dialog .lookup-result[data-selected="true"] { background: #e9f2ff; }
 .lookup-dialog footer { margin: .7rem 0; }
+.lookup-dialog, .lookup-dialog .lookup-result { background: var(--card); }
+.lookup-photo { float: left; width: 2rem; height: 2rem; object-fit: cover; margin-right: .65rem; border-radius: .25rem; }
+.sell-grid :focus-visible, .lookup-dialog :focus-visible { outline: 2px solid #3169dc; outline-offset: 2px; }
+html[data-theme="dark"] .scan-bill tr[data-latest="true"] td,
+html[data-theme="dark"] .lookup-dialog .lookup-result[data-selected="true"] { background: #243d62; }

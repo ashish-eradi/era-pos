@@ -78,3 +78,9 @@ each addition. Complete a cash sale and verify the change due.
 4. Exercise the renderer with a large catalog. Check the 20- and 50-line layouts, quantity, manual entry, pack selection, focus, totals and cash change. Capture the populated preview and run the existing counter smoke checks.
 
 Commit each verified phase on team/ed and push before continuing.
+
+## Verified preview
+
+![Electron checkout with bill rows 9–20 visible and line 20 highlighted](docs/retail-interface/scan-checkout-20.png)
+
+Run `npm run build -w @era/counter` followed by `npm run smoke:counter -- --long-bill` to reproduce the populated checkout. The isolated fixture contains 1,025 SKUs. The scenario checks exact and ambiguous codes, repeat scans, pack selection, focus, and cash completion for a 50-line bill.
