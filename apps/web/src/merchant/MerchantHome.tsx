@@ -368,7 +368,7 @@ export function MerchantHome() {
                       />
                     )}
                     {['owner', 'manager'].includes(session.role) && section === 'Inventory' && (
-                      <Inventory
+                      <Inventory key={activeBranch.id}
                         branchName={activeBranch.name}
                         branchPath={`${path}/branches/${activeBranch.id}`}
                         token={session.token}
@@ -379,7 +379,7 @@ export function MerchantHome() {
                       <ReturnApprovals path={`${path}/branches/${activeBranch.id}/returns`} token={session.token} />
                     )}
                     {section === 'Catalog' && session.role === 'owner' && (
-                      <CatalogImport
+                      <CatalogImport key={activeBranch.id}
                         path={`${path}/branches/${activeBranch.id}/catalog`}
                         token={session.token}
                         currency={activeBranch.currency}

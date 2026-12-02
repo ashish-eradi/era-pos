@@ -251,7 +251,17 @@ async function launch(activate = false,resumePayment=false) {
               }
               if (next === 2 && complete && window.displayChecked) {
                 if (${cardMode}) {window.checkoutStep=2.5;button('Card').click();}
-                else {complete.form.elements.tendered.value='150';window.checkoutStep=3;complete.click();}
+                else {
+                  const suggestion = button(new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(150));
+                  if (!suggestion) throw new Error('Expected a cash suggestion of 150 rupees');
+                  suggestion.click();
+                  window.checkoutStep = 2.25;
+                }
+              }
+              if (next === 2.25 && complete) {
+                if (complete.form.elements.tendered.value !== '150') throw new Error('Cash suggestion and tender differ');
+                window.checkoutStep = 3;
+                complete.click();
               }
               if (next===2.5 && checkout.querySelector('input[name=cardReference]')) {
                 const field=checkout.querySelector('input[name=cardReference]');

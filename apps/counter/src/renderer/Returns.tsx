@@ -87,12 +87,12 @@ export function Returns({ open, initialId }: { open: boolean; initialId: string 
                   )}
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 0.8fr', gap: '0.75rem' }}>
+                <div className="return-fields">
                   <label>Return SKU<input name="sku" required /></label>
                   <label>Quantity<input name="quantity" type="number" min="0.001" step="0.001" max="1000" defaultValue="1" required /></label>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '0.8fr 1.2fr', gap: '0.75rem' }}>
+                <div className="return-fields">
                   <label>
                     Condition
                     <select name="disposition">
@@ -103,7 +103,7 @@ export function Returns({ open, initialId }: { open: boolean; initialId: string 
                   <label>Reason<input name="reason" maxLength={500} required /></label>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 0.8fr', gap: '0.75rem', padding: '0.75rem', background: 'var(--surface-2)', borderRadius: 'var(--r-sm)' }}>
+                <div className="return-fields replacement-fields">
                   <label>Replacement SKU (optional)<input name="replacement" /></label>
                   <label>Replacement quantity<input name="replacementQuantity" type="number" min="0.001" step="0.001" max="1000" defaultValue="1" /></label>
                 </div>

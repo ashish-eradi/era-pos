@@ -1,0 +1,19 @@
+sku,product,barcode,price_minor,opening_stock,attributes,category,mrp_minor,unit,allow_decimal
+ATTA-5,Whole wheat atta 5 kg,2000000000015,23800,36,,Staples,25500,pcs,false
+RICE-L,Basmati rice loose,2000000000022,9900,78.5,,Staples,11000,kg,true
+DAL-1,Toor dal 1 kg,2000000000039,14200,42,,Staples,15500,pcs,false
+OIL-1,Sunflower oil 1 L,2000000000046,12800,32,,Staples,14000,pcs,false
+MILK-500,Toned milk 500 ml,2000000000053,2900,54,,Dairy,2900,pcs,false
+CURD-400,Set curd 400 g,2000000000060,3800,28,,Dairy,4000,pcs,false
+PANEER-200,Fresh paneer 200 g,2000000000077,8800,15,,Dairy,9500,pcs,false
+TEA-250,Assam tea 250 g,2000000000084,11400,24,,Beverages,12500,pcs,false
+SUGAR-L,Loose sugar,2000000000091,4400,48.5,,Staples,4600,kg,true
+SALT-1,Iodised salt 1 kg,2000000000107,2400,64,,Staples,2500,pcs,false
+BIS-100,Glucose biscuits 100 g,2000000000114,1000,80,,Snacks,1000,pcs,false
+CHIV-200,Roasted chivda 200 g,2000000000121,4500,21,,Snacks,5000,pcs,false
+SOAP-125,Bathing soap 125 g,2000000000138,4200,25,,Household,4500,pcs,false
+DISH-500,Dishwash liquid 500 ml,2000000000145,9700,18,,Household,10500,pcs,false
+POHA-500,Thick poha 500 g,2000000000152,3400,30,,Staples,3800,pcs,false
+JEERA-100,Cumin seeds 100 g,2000000000169,5800,22,,Spices,6500,pcs,false
+HALDI-100,Turmeric powder 100 g,2000000000176,2700,35,,Spices,3000,pcs,false
+WATER-1,Drinking water 1 L,2000000000183,2000,60,,Beverages,2000,pcs,false

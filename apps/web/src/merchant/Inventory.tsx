@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Boxes, ClipboardCheck, ChevronDown, ChevronUp } from 'lucide-react';
-import { AlertBanner, Badge, Card, EmptyState, SegmentedTabs, SkeletonBlock } from '@era/ui';
+import { AlertBanner, Badge, Card, EmptyState, SegmentedTabs, SkeletonBlock, SlideOverDrawer } from '@era/ui';
 import { Action, Field, request, values } from '../onboarding';
 import { useMerchantData } from './useMerchantData';
 import { StockTransfers, type Transfer } from './StockTransfers';
@@ -24,6 +24,35 @@ type InventoryState = {
 
 type Tab = 'all' | 'stock' | 'orders' | 'transfers' | 'documents';
 
+type MovementPage = {
+  movements: { id: string; kind: string; quantity: number; createdAt: string }[];
+  next: string | null;
+};
+
+function MovementLedger({ path, token, item, close }: {
+  path: string; token: string; item: InventoryState['items'][number]; close: () => void;
+}) {
+  const [cursors, setCursors] = useState<string[]>([]);
+  const cursor = cursors.at(-1);
+  const { data, error } = useMerchantData<MovementPage>(
+    `${path}/${encodeURIComponent(item.sku)}/movements${cursor ? '?before=' + cursor : ''}`, token);
+  return <SlideOverDrawer open title="Stock movements" subtitle={item.product + ' (' + item.sku + ')'} onClose={close}>
+    {error && <AlertBanner tone="err">{error}</AlertBanner>}
+    {!data && !error && <SkeletonBlock label="Loading stock movements" />}
+    {data && (data.movements.length ? <table>
+      <thead><tr><th>Recorded</th><th>Movement</th><th>Change ({item.unit ?? 'pcs'})</th></tr></thead>
+      <tbody>{data.movements.map(row => <tr key={row.id}>
+        <td>{new Date(row.createdAt).toLocaleString()}</td><td>{row.kind.replaceAll('_', ' ')}</td>
+        <td>{row.quantity > 0 ? '+' : ''}{row.quantity}</td>
+      </tr>)}</tbody>
+    </table> : <EmptyState title="No stock movements recorded" />)}
+    <div className="era-row">
+      {cursor && <button onClick={() => setCursors(cursors.slice(0, -1))}>Newer movements</button>}
+      {data?.next && <button onClick={() => setCursors([...cursors, data.next!])}>Older movements</button>}
+    </div>
+  </SlideOverDrawer>;
+}
+
 export function Inventory({
   branchPath,
   branchName,
@@ -40,6 +69,8 @@ export function Inventory({
   const [itemQuery, searchItems] = useState('');
   const [selected, select] = useState<string[]>([]);
   const [expandedDoc, setExpandedDoc] = useState('');
+  const [ledger, setLedger] = useState<InventoryState['items'][number]>();
+  const [delivery, setDelivery] = useState<{ item: InventoryState['items'][number]; reference: string }>();
   const [revision, setRevision] = useState(0);
   const { data: state, error } = useMerchantData<InventoryState>(path, token, revision);
 
@@ -73,6 +104,21 @@ export function Inventory({
         />
       </div>
 
+      {ledger && <MovementLedger path={path} token={token} item={ledger} close={() => setLedger(undefined)} />}
+      {delivery && <SlideOverDrawer open title="Add stock" subtitle={delivery.item.product + ' (' + delivery.item.sku + ')'} onClose={() => setDelivery(undefined)}>
+        <Action title="Record delivery" run={async form => {
+          await request(`${path}/delivery`, token, {
+            reference: form.get('reference'), lines: [{ sku: delivery.item.sku, quantity: Number(form.get('quantity')) }],
+          });
+          setDelivery(undefined);
+          load();
+          return '';
+        }}>
+          <label>Quantity received ({delivery.item.unit ?? 'pcs'})<input name="quantity" autoFocus type="number" required
+            min={delivery.item.allowDecimal ? 0.001 : 1} step={delivery.item.allowDecimal ? 0.001 : 1} max={1000000} /></label>
+          <Field name="reference" label="Delivery reference" initial={delivery.reference} />
+        </Action>
+      </SlideOverDrawer>}
       {error && <AlertBanner tone="err">{error}</AlertBanner>}
       {!error && !state && <SkeletonBlock label="Loading inventory…" />}
 
@@ -86,7 +132,7 @@ export function Inventory({
                   <th>Product</th>
                   <th>Sellable</th>
                   <th>Damaged</th>
-                  <th>Low-stock threshold</th>
+                  <th>Low-stock threshold</th><th>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -121,6 +167,8 @@ export function Inventory({
                         />
                       </Action>
                     </td>
+                    <td><button className="btn-secondary btn-sm" onClick={() => setDelivery({ item, reference: crypto.randomUUID() })}>+ Add stock</button>
+                      <button className="btn-ghost btn-sm" onClick={() => setLedger(item)}>Movements</button></td>
                   </tr>
                 ))}
               </tbody>

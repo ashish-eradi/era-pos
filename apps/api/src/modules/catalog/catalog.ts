@@ -1,4 +1,4 @@
-import { validModifiers } from '@era/contracts';
+import { units, validQuantity, validModifiers } from '@era/contracts';
 import { invoiceEnabled } from '../cash/e-invoice';
 import { deviceInput, parseInput } from '../onboarding/device-input';
 import { randomUUID } from 'node:crypto';
@@ -68,6 +68,45 @@ export class CatalogController {
         CASE m.country_code WHEN 'IN' THEN 'INR' ELSE 'USD' END AS currency
         FROM branch_catalog c JOIN merchants m ON m.id=c.merchant_id
         WHERE c.merchant_id=$1 AND c.branch_id=$2 AND c.attributes @> $3::jsonb ORDER BY sku`, [merchant,branch,JSON.stringify(attributes)])).rows;
+    });
+  }
+
+  @Post('merchants/:merchantId/branches/:branchId/catalog/items/create')
+  create(@Param('merchantId') merchant: string, @Param('branchId') branch: string, @Body() input: unknown,
+    @Headers('authorization') authorization?: string) {
+    return transaction(this.database, async client => {
+      const actor = await owner(client, merchant, authorization);
+      const data = record(input);
+      const sku = text(data.sku, 'SKU', 80);
+      const product = text(data.product, 'product', 150);
+      const barcode = text(data.barcode, 'barcode', 80);
+      const category = data.category ? text(data.category, 'category', 80) : null;
+      const hsn = data.hsn ? text(data.hsn, 'HSN', 8) : null;
+      if (hsn && !/^(?:[0-9]{4}|[0-9]{6}|[0-9]{8})$/.test(hsn)) throw new BadRequestException('Enter a 4, 6 or 8 digit HSN');
+      const { priceMinor, allowDecimal, openingStock, unit } = data;
+      if (!units.some(value => value === unit) || typeof allowDecimal !== 'boolean') throw new BadRequestException('Invalid stock unit or precision');
+      if (typeof priceMinor !== 'number' || !Number.isInteger(priceMinor) || priceMinor < 0 || priceMinor > 1e9)
+        throw new BadRequestException('Invalid price in minor units');
+      if (openingStock != null && openingStock !== 0 && (!validQuantity(openingStock, allowDecimal) || openingStock > 1e9))
+        throw new BadRequestException('Invalid opening stock for this unit');
+
+      await client.query('SELECT id FROM merchants WHERE id=$1 FOR UPDATE', [merchant]);
+      const target = await client.query('SELECT 1 FROM branches WHERE merchant_id=$1 AND id=$2', [merchant, branch]);
+      if (!target.rowCount) throw new NotFoundException();
+      await client.query('INSERT INTO catalog_barcodes VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [merchant, barcode, sku]);
+      const mapping = await client.query('SELECT 1 FROM catalog_barcodes WHERE merchant_id=$1 AND barcode=$2 AND sku=$3', [merchant, barcode, sku]);
+      if (!mapping.rowCount) throw new ConflictException('Barcode already assigned');
+      const inserted = await client.query(`INSERT INTO branch_catalog
+        (merchant_id,branch_id,sku,product,barcode,price_minor,unit,allow_decimal,category,hsn,attributes)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'{}') ON CONFLICT DO NOTHING`,
+        [merchant, branch, sku, product, barcode, priceMinor, unit, allowDecimal, category, hsn]);
+      if (!inserted.rowCount) throw new ConflictException('SKU or barcode already exists in this branch');
+      if (openingStock != null) await client.query(`INSERT INTO stock_movements (merchant_id,branch_id,sku,id,kind,quantity)
+        VALUES ($1,$2,$3,$4,'opening',$5)`, [merchant, branch, sku, randomUUID(), openingStock]);
+      await client.query(`INSERT INTO catalog_imports (merchant_id,branch_id,digest,membership_id,version)
+        SELECT $1,$2,$3,$4,COALESCE(max(version),0)+1 FROM catalog_imports WHERE merchant_id=$1 AND branch_id=$2`,
+        [merchant, branch, randomUUID(), actor]);
+      return { sku };
     });
   }
 

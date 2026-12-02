@@ -85,7 +85,9 @@ async function main(): Promise<void> {
   app.useGlobalFilters(new ApiErrorFilter(app.get(HttpAdapterHost).httpAdapter));
   app.useBodyParser('json', { limit: '256kb' });
   app.enableShutdownHooks();
-  await app.listen(Number(process.env.PORT ?? 3001));
+  const port = Number(process.env.PORT ?? 3001);
+  if (process.env.ERA_API_HOST) await app.listen(port, process.env.ERA_API_HOST);
+  else await app.listen(port);
 }
 
 void main().catch((error: unknown) => {
