@@ -1,3 +1,4 @@
+import { sendVerification } from './verification-email';
 import { randomUUID } from 'node:crypto';
 import { BadRequestException, Body, ConflictException, Controller, Get, Headers, Inject, Post, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import type { Pool, PoolClient } from 'pg';
@@ -79,11 +80,7 @@ export class MerchantSignup {
         ON CONFLICT(email) DO UPDATE SET code_hash=EXCLUDED.code_hash,sent_at=now()
         WHERE merchant_signups.sent_at<now()-interval '1 minute'`,[address,digest(code)]);
       if (result.rowCount) {
-        const origin = process.env.NODE_ENV === 'test' && process.env.ERA_SIGNUP_TEST_ORIGIN || 'https://api.resend.com';
-        const response = await fetch(new URL('/emails',origin),{ method: 'POST',redirect:'error',signal:AbortSignal.timeout(6000),
-          headers:{authorization:`Bearer ${process.env.ERA_RESEND_KEY}`,'content-type':'application/json'},
-          body:JSON.stringify({from,to:[address],subject:'Verify your ERA POS email',text:`Your ERA POS verification code is ${code}. It expires in 15 minutes.`}) });
-        if (!response.ok) throw new ServiceUnavailableException('Verification email could not be sent');
+        await sendVerification(address,code,'Verify your ERA POS email');
       }
       return { sent: true };
     });

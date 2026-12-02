@@ -1,3 +1,4 @@
+import { StoreLogin } from './StoreLogin';
 import { useEffect, useState } from 'react';
 import {
   ChartColumn, Tags, Users, Boxes, Undo2, Store, Receipt,
@@ -198,6 +199,7 @@ export function MerchantHome() {
       {!session ? (
         <div className="access-form">
           {failure && <AlertBanner tone="err">{failure}</AlertBanner>}
+          <StoreLogin enter={enter} />
           <Action
             title="Accept invitation"
             pendingLabel="Signing in…"
