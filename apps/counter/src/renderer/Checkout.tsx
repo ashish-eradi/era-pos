@@ -7,7 +7,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import {
-  Search, Tag, PauseCircle, PlayCircle, User, Copy, Printer, Store, Package, ShoppingBasket,
+  Search, Tag, PauseCircle, PlayCircle, User, Copy, Printer, Store, ShoppingBasket,
   ArrowRight, RefreshCw, CreditCard, Banknote, Smartphone, BookOpen, Split,
 } from 'lucide-react';
 import { Badge, EmptyState } from '@era/ui';

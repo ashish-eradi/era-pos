@@ -67,7 +67,7 @@ export function ProductLookup({ items, money, summary, add, close, cart }: {
     <div className="lookup-results">{rows.map((item, index) => <button type="button" key={item.sku} className="lookup-result"
       aria-label={'Add ' + item.product + ', ' + item.sku} data-selected={selected === index} aria-disabled={!available(item)}
       onFocus={() => select(index)} onClick={() => {select(index); choose(item);}}>
-      <span><b>{[item.product, Object.values(item.attributes).join(' / ')].filter(Boolean).join(' · ')}</b><small>{item.sku} · {item.onHand} on hand</small></span>
+      <span>{item.photo && <img src={item.photo} alt="" loading="lazy" className="lookup-photo" />}<b>{[item.product, Object.values(item.attributes).join(' / ')].filter(Boolean).join(' · ')}</b><small>{item.sku} · {item.onHand} on hand</small></span>
       <strong>{money(item.priceMinor)}</strong><span>{available(item) ? 'Add' : 'Unavailable'}</span>
     </button>)}{!rows.length && <p>No matching variants</p>}</div>
     <footer className="era-between"><button disabled={!page} onClick={() => resetPage(page - 1)}>Previous</button>
