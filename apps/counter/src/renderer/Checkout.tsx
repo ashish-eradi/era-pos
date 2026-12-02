@@ -6,7 +6,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import {
-  Search, Tag, PauseCircle, PlayCircle, User, Copy, Printer,
+  Search, Tag, PauseCircle, PlayCircle, User, Copy, Printer, Store, Package, ShoppingBasket,
   ArrowRight, RefreshCw, CreditCard, Banknote, Smartphone, BookOpen, Split,
 } from 'lucide-react';
 import { Badge, EmptyState } from '@era/ui';
@@ -143,6 +143,7 @@ export function Checkout({
   const money = (amount: number, code = currency) =>
     code ? new Intl.NumberFormat(code === 'INR' ? 'en-IN' : undefined, { style: 'currency', currency: code }).format(amount / 100) : `${amount} minor units`;
   const items = catalog?.items ?? [];
+  const productCount = `${items.length} ${items.length === 1 ? 'product' : 'products'}`;
   const payment = state?.upi;
   const lastAttempt = state?.queue.map((entry) => entry.attemptedAt ?? '').sort().at(-1);
   const pendingSales = state?.queue.filter((entry) => entry.status === 'pending').length ?? 0;
@@ -526,10 +527,19 @@ export function Checkout({
             </button>
           </section>
         ) : !state.shift ? (
-          <form ref={shiftForm} onSubmit={(event) => count(event, false)} className="panel era-stack" style={{ maxWidth: '30rem', margin: '2rem auto' }}>
+          <div className="shift-start">
+          <div className="shift-context">
+            <Store size={28} aria-hidden="true" />
+            <h3>{catalog?.merchantName || 'Register overview'}</h3>
+            <dl>
+              <div><dt>Branch catalog</dt><dd>{catalog ? productCount : 'Awaiting download'}</dd></div>
+              <div><dt>Parked sales</dt><dd>{state.parked.length}</dd></div>
+            </dl>
+          </div>
+          <form ref={shiftForm} onSubmit={(event) => count(event, false)} className="shift-float">
             <div>
               <h3>Start your shift</h3>
-              <p style={{ margin: 0, color: 'var(--muted)' }}>Count and record the opening cash drawer float to begin selling.</p>
+              <p>Count the cash in your drawer before taking the first sale.</p>
             </div>
             <label>
               Opening cash ({currency ?? 'minor units'})
@@ -539,6 +549,7 @@ export function Checkout({
               Open shift <kbd>F8</kbd>
             </button>
           </form>
+          </div>
         ) : close ? (
           <form onSubmit={(event) => count(event, true)} className="panel era-stack" style={{ maxWidth: '30rem', margin: '2rem auto' }}>
             <div>
@@ -555,6 +566,7 @@ export function Checkout({
           <div className="sell-grid">
             <div className="panel bill-workspace">
               <div className="catalog-pane">
+                <div className="sell-section-title"><Package size={18} aria-hidden="true" /><h3>Product catalog</h3><small>{productCount}</small></div>
                 <form
                   onSubmit={(event) => {
                     event.preventDefault();
@@ -583,7 +595,7 @@ export function Checkout({
                 </form>
 
                 <button type="button" className="btn-secondary browse-toggle" aria-controls="catalog-results" aria-expanded={browsing} onClick={() => setBrowseOverride(!browsing)}>
-                  Browse catalog
+                  {browsing ? 'Hide catalog' : 'Browse catalog'}
                 </button>
                 <div id="catalog-results" className="catalog-browser" hidden={!browsing}>
                   {categories.length > 1 && (
@@ -641,7 +653,7 @@ export function Checkout({
 
               <section className="bill-paper" aria-label="Current bill">
                 <div className="basket-head">
-                  <h3>Current bill <small>{lines.length} {lines.length === 1 ? 'line' : 'lines'}</small></h3>
+                  <h3 className="sell-section-title"><ShoppingBasket size={18} aria-hidden="true" />Current bill <small>{lines.length} {lines.length === 1 ? 'line' : 'lines'}</small></h3>
                   {lines.length > 0 && (
                     <button
                       type="button"
