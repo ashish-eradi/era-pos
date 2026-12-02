@@ -14,7 +14,7 @@ describe.sequential('Register and API integration', () => {
     await checkMerchantScope(api.port,api.databaseUrl);
   },60000);
   it('pairs a counter, downloads stock, opens a shift, synchronizes a cash receipt and closes the shift', async () => {
-    await checkOnboarding(api.port,api.databaseUrl);
+    await checkOnboarding(api.port,api.databaseUrl,api.provider);
   },60000);
   it('settles UPI, reconciles partial refunds, approves returns and verifies stock movements', async () => {
     await checkPayments(api.port,api.databaseUrl,api.provider);

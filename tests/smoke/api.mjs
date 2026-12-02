@@ -15,7 +15,7 @@ try {
     assert.equal(response.headers.get('access-control-allow-origin'), origin.includes('other.') ? null : origin);
   }
   await checkMerchantScope(port,databaseUrl);
-  await checkOnboarding(port,databaseUrl);
+  await checkOnboarding(port,databaseUrl,provider);
   await checkPayments(port,databaseUrl,provider);
   await checkSignup(port,databaseUrl,provider);
   await checkWebhookDelivery();

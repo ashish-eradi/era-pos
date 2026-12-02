@@ -43,7 +43,7 @@ export class StaffLogin {
     const token = secret();
     const result = await this.database.query(`INSERT INTO platform_sessions (digest,operator_id,expires_at)
       SELECT $1,id,now()+interval '8 hours' FROM platform_operators
-      WHERE enabled AND provider_domain=$2 AND provider_subject=$3`, [digest(token), domain, text(sub,'subject')]);
+      WHERE enabled AND provider_domain=$2 AND provider_subject=$3 FOR SHARE`, [digest(token), domain, text(sub,'subject')]);
     if (!result.rowCount) throw new UnauthorizedException('Contact your ERA staff administrator');
     return { token };
   }
