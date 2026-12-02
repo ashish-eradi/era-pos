@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Boxes, ClipboardCheck, ChevronDown, ChevronUp } from 'lucide-react';
-import { AlertBanner, Badge, Card, EmptyState, SegmentedTabs, SkeletonBlock } from '@era/ui';
+import { AlertBanner, Badge, Card, EmptyState, SegmentedTabs, SkeletonBlock, SlideOverDrawer } from '@era/ui';
 import { Action, Field, request, values } from '../onboarding';
 import { useMerchantData } from './useMerchantData';
 import { StockTransfers, type Transfer } from './StockTransfers';
@@ -40,6 +40,7 @@ export function Inventory({
   const [itemQuery, searchItems] = useState('');
   const [selected, select] = useState<string[]>([]);
   const [expandedDoc, setExpandedDoc] = useState('');
+  const [delivery, setDelivery] = useState<{ item: InventoryState['items'][number]; reference: string }>();
   const [revision, setRevision] = useState(0);
   const { data: state, error } = useMerchantData<InventoryState>(path, token, revision);
 
@@ -73,6 +74,20 @@ export function Inventory({
         />
       </div>
 
+      {delivery && <SlideOverDrawer open title="Add stock" subtitle={delivery.item.product + ' (' + delivery.item.sku + ')'} onClose={() => setDelivery(undefined)}>
+        <Action title="Record delivery" run={async form => {
+          await request(`${path}/delivery`, token, {
+            reference: form.get('reference'), lines: [{ sku: delivery.item.sku, quantity: Number(form.get('quantity')) }],
+          });
+          setDelivery(undefined);
+          load();
+          return '';
+        }}>
+          <label>Quantity received ({delivery.item.unit ?? 'pcs'})<input name="quantity" autoFocus type="number" required
+            min={delivery.item.allowDecimal ? 0.001 : 1} step={delivery.item.allowDecimal ? 0.001 : 1} max={1000000} /></label>
+          <Field name="reference" label="Delivery reference" initial={delivery.reference} />
+        </Action>
+      </SlideOverDrawer>}
       {error && <AlertBanner tone="err">{error}</AlertBanner>}
       {!error && !state && <SkeletonBlock label="Loading inventory…" />}
 
@@ -86,7 +101,7 @@ export function Inventory({
                   <th>Product</th>
                   <th>Sellable</th>
                   <th>Damaged</th>
-                  <th>Low-stock threshold</th>
+                  <th>Low-stock threshold</th><th>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -121,6 +136,7 @@ export function Inventory({
                         />
                       </Action>
                     </td>
+                    <td><button className="btn-secondary btn-sm" onClick={() => setDelivery({ item, reference: crypto.randomUUID() })}>+ Add stock</button></td>
                   </tr>
                 ))}
               </tbody>

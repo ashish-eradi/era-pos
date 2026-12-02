@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { UploadCloud, SlidersHorizontal, Plus, Trash2, CheckCircle2 } from 'lucide-react';
-import { AlertBanner, Badge, Card, EmptyState, SkeletonBlock } from '@era/ui';
-import type { ItemModifier } from '@era/contracts';
+import { AlertBanner, Badge, Card, EmptyState, SkeletonBlock, SlideOverDrawer } from '@era/ui';
+import { units, type ItemModifier } from '@era/contracts';
 import { Action, request } from '../onboarding';
 import { CurrencyField, minorUnits } from './CurrencyField';
 
@@ -94,6 +94,8 @@ export function CatalogImport({ path, token, currency }: { path: string; token: 
   const [revision, refresh] = useState(0);
   const [loading, setLoading] = useState(true);
   const [failure, setFailure] = useState('');
+  const [adding, setAdding] = useState(false);
+  const [decimal, setDecimal] = useState(false);
   const [showImport, setShowImport] = useState(false);
 
   useEffect(() => {
@@ -127,10 +129,11 @@ export function CatalogImport({ path, token, currency }: { path: string; token: 
     <div className="era-stack">
       <Card
         title="Catalog & pricing controls"
-        actions={
+        actions={<div className="era-row">
+          <button onClick={() => { setDecimal(false); setAdding(true); }}><Plus size={16} /> Add item</button>
           <button type="button" className="btn-secondary" aria-expanded={showImport} onClick={() => setShowImport((v) => !v)}>
             <UploadCloud size={16} aria-hidden="true" /> Import catalog and opening stock
-          </button>
+          </button></div>
         }
       >
         <div className="era-stack">
@@ -174,6 +177,30 @@ export function CatalogImport({ path, token, currency }: { path: string; token: 
           </Action>
         </div>
       </Card>
+
+      <SlideOverDrawer open={adding} title="Add item" onClose={() => setAdding(false)}>
+        <Action title="Create item" run={async form => {
+          const stock = form.get('openingStock');
+          await request(`${path}/items/create`, token, {
+            sku: form.get('sku'), product: form.get('product'), barcode: form.get('barcode'),
+            priceMinor: minorUnits(form.get('price')), unit: form.get('unit'), allowDecimal: decimal,
+            category: form.get('category'), hsn: form.get('hsn'), openingStock: stock === '' ? null : Number(stock),
+          });
+          setAdding(false);
+          refresh(n => n + 1);
+          return '';
+        }}>
+          <label>SKU<input name="sku" maxLength={80} required autoFocus /></label>
+          <label>Product name<input name="product" maxLength={150} required /></label>
+          <label>Barcode<input name="barcode" maxLength={80} required /></label>
+          <CurrencyField name="price" label="Price per unit" currency={currency} maxMinor={1e9} />
+          <label>Unit<select name="unit">{units.map(unit => <option key={unit}>{unit}</option>)}</select></label>
+          <label><input type="checkbox" checked={decimal} onChange={event => setDecimal(event.target.checked)} /> Allow fractional quantities</label>
+          <label>Category<input name="category" maxLength={80} /></label>
+          <label>HSN<input name="hsn" pattern="(?:[0-9]{4}|[0-9]{6}|[0-9]{8})" /></label>
+          <label>Opening stock<input name="openingStock" type="number" min="0" max={1e9} step={decimal ? 0.001 : 1} /></label>
+        </Action>
+      </SlideOverDrawer>
 
       {showImport && (
         <Card
