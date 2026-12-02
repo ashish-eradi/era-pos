@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import { useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 
@@ -6,7 +7,8 @@ export class ApiError extends Error {
 }
 
 export async function request<T>(path: string, token: string, body?: object, method = body ? 'POST' : 'GET'): Promise<T> {
-  const response = await fetch(`/v1/${path}`, {
+  const origin = (import.meta.env.VITE_API_ORIGIN ?? '').replace(/\/$/, '');
+  const response = await fetch(`${origin}/v1/${path}`, {
     method,
     cache: 'no-store',
     headers: { ...(token && { authorization: `Bearer ${token}` }), ...(body && { 'content-type': 'application/json' }) },

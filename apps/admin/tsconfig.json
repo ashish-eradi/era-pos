@@ -1,0 +1,20 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": [
+      "ES2022",
+      "DOM"
+    ],
+    "noEmit": true,
+    "paths": {
+      "@era/ui": ["../../packages/ui/index.ts"]
+    }
+  },
+  "include": [
+    "src",
+    "../../packages/ui"
+  ]
+}

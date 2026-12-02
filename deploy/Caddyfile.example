@@ -1,0 +1,24 @@
+# Point the hostnames at this proxy and copy each Vite dist to the matching root.
+app.example.com {
+    handle /v1/* {
+        reverse_proxy 127.0.0.1:3001
+    }
+    handle {
+        root * /srv/era/web
+        file_server
+    }
+}
+
+admin.example.com {
+    handle /v1/* {
+        reverse_proxy 127.0.0.1:3001
+    }
+    handle {
+        root * /srv/era/admin
+        file_server
+    }
+}
+
+api.example.com {
+    reverse_proxy 127.0.0.1:3001
+}

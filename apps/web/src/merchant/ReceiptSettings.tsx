@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Settings, Plus, Trash2 } from 'lucide-react';
 import { AlertBanner, Card, SkeletonBlock } from '@era/ui';
-import { Action, request, values } from '../onboarding';
+import { Action, request, values } from '@era/ui';
 
 type SettingsData = {
   name: string;

@@ -20,11 +20,23 @@ async function main() {
   const khata={country:'IN',limitMinor:'5000',balanceMinor:'1500',entries:[]};
   const modifiers = new Map();
   let approvedDiscount;
+  let addedItem, quickDelivery;
   const prices = new Map();
   const photos = new Map();
-  const server = createServer(async (req,res) => {
+  const serve = dist => createServer(async (req,res) => {
     const path = new URL(req.url,'http://localhost').pathname;
     if (path.startsWith('/v1/')) {
+      if (path.endsWith('/catalog/items/create') && req.method === 'POST') {
+        const chunks = [];
+        for await (const chunk of req) chunks.push(chunk);
+        addedItem = JSON.parse(Buffer.concat(chunks));
+        res.setHeader('Content-Type','application/json'); res.end(JSON.stringify({ sku: addedItem.sku })); return;
+      }
+      if (path.endsWith('/inventory/TEA/movements')) {
+        res.setHeader('Content-Type','application/json');
+        res.end(JSON.stringify({ movements: [{ id: '1', kind: 'delivery', quantity: 3, createdAt: '2026-12-01T10:00:00Z' }], next: null }));
+        return;
+      }
       if (path.endsWith('/discount-policy')) {
         if(req.method==='POST') {
           const chunks=[];
@@ -62,6 +74,10 @@ async function main() {
         const chunks=[];
         for await (const chunk of req) chunks.push(chunk);
         const delivery=JSON.parse(Buffer.concat(chunks));
+        if (!delivery.purchaseOrderId) {
+          quickDelivery = delivery;
+          res.setHeader('Content-Type','application/json'); res.end('{"duplicate":false}'); return;
+        }
         assert.equal(delivery.purchaseOrderId,'po-1');
         assert.deepEqual(delivery.lines,[{sku:'TEA',quantity:2}]);
         purchaseOrders[0].status='partial'; purchaseOrders[0].lines[0].received=2;
@@ -129,13 +145,17 @@ async function main() {
     const file = path === '/' ? '/index.html' : path;
     try {
       res.setHeader('Content-Type',file.endsWith('.js') ? 'application/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html');
-      res.end(await readFile(join('apps/web/dist',file)));
+      res.end(await readFile(join(dist,file)));
     } catch { res.writeHead(404).end(); }
   });
+  const server = serve('apps/web/dist');
+  const admin = serve('apps/admin/dist');
   app.on('window-all-closed',()=>{});
   await app.whenReady();
   server.listen(0,'127.0.0.1');
   await once(server,'listening');
+  admin.listen(0,'127.0.0.1');
+  await once(admin,'listening');
   const win = new BrowserWindow({show:false,width:1280,height:800});
   const run = async expression => {
     try { return await win.webContents.executeJavaScript(expression); }
@@ -162,6 +182,15 @@ async function main() {
     await run("const usdPrice=document.querySelector('input[name=price]'); usdPrice.value='6.07'; usdPrice.form.requestSubmit()");
     await waitFor("document.querySelector('input[name=price]')?.defaultValue==='6.07'");
     assert.equal(prices.get('COFFEE'),607);
+    await run("[...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Add item').click()");
+    await run(`const add = document.querySelector('[role=dialog] form');
+      for (const [key,value] of Object.entries({sku:'T-1', product:'Tea leaves', barcode:'000123', price:'12.50',unit:'kg',category:'Tea',hsn:'0902',openingStock:'1.5'}))
+        add.elements[key].value = value;
+      add.querySelector('[type=checkbox]').click();`);
+    await run("document.querySelector('[role=dialog] form').requestSubmit()");
+    await waitFor("!document.querySelector('[role=dialog]')");
+    assert.deepEqual(addedItem, { sku:'T-1', product:'Tea leaves', barcode:'000123', priceMinor:1250, unit:'kg',
+      allowDecimal:true, category:'Tea', hsn:'0902', openingStock:1.5 });
     prices.clear();
     await run("[...document.querySelectorAll('.rail button')].find(b=>b.textContent==='Discounts').click()");
     await waitFor("document.body.innerText.includes('Add promotion')");
@@ -197,7 +226,7 @@ async function main() {
       event.preventDefault();resolve(item.getFilename());
     }));
     await run("[...document.querySelectorAll('button')].find(b=>b.textContent==='Download all sheets as JSON').click()");
-    assert.equal(await Promise.race([gstDownload,delay(5000,'timeout')]),'gstr1-West-2026-11.json');
+    assert.equal(await Promise.race([gstDownload,delay(5000,'timeout')]),`gstr1-West-${await run("document.querySelector('input[type=month]').value")}.json`);
     await run("[...document.querySelectorAll('.rail button')].find(b=>b.textContent==='Catalog').click()");
     await waitFor("document.querySelectorAll('.desk tbody tr').length===2");
     await checkBarcodeLabels(run,waitFor,codes);
@@ -240,6 +269,14 @@ async function main() {
     await waitFor("document.body.innerText.includes('BANK-17') && document.body.innerText.includes('Repayment recorded.')");
     await run("[...document.querySelectorAll('.rail button')].find(b=>b.textContent==='Inventory').click()");
     await waitFor("[...document.querySelectorAll('button')].some(b=>b.textContent==='New purchase order')");
+    await run("[...document.querySelectorAll('button')].find(b => b.textContent.includes('+ Add stock')).click()");
+    await run("const delivery = document.querySelector('[role=dialog] form'); delivery.elements.quantity.value='3'; delivery.requestSubmit()");
+    await waitFor("!document.querySelector('[role=dialog]')");
+    assert.deepEqual(quickDelivery.lines,[{sku:'TEA',quantity:3}]);
+    assert.ok(quickDelivery.reference);
+    await run("[...document.querySelectorAll('button')].find(b => b.textContent === 'Movements').click()");
+    await waitFor("document.querySelector('[role=dialog]')?.textContent.includes('+3')");
+    await run(`document.querySelector('[aria-label="Close panel"]').click()`);
     await run("[...document.querySelectorAll('button')].find(b=>b.textContent==='New purchase order').click()");
     await waitFor("!!document.querySelector('input[name=supplier]')");
     await run(`const poForm=document.querySelector('input[name=supplier]').form;
@@ -281,14 +318,18 @@ async function main() {
     await run("document.querySelector('.menu-trigger').click()");
     assert.ok(await run("document.querySelector('.rail nav').offsetWidth > 0"));
     assert.ok(await run("document.documentElement.scrollWidth <= innerWidth"));
+    assert.equal(await run("[...document.links].filter(a => ['#platform','#support'].includes(a.hash)).length"),0);
+    await win.loadURL(`http://127.0.0.1:${admin.address().port}`);
+    await waitFor("document.querySelector('h2')?.textContent === 'ERA operations'");
+    assert.equal(await run("[...document.links].filter(a => a.hash === '#merchant').length"),0);
     for (const [route,heading] of [['support','ERA support'],['platform','ERA operations']]) {
-      await run(`location.hash='${route}'`);
+      await run(`[...document.links].find(a => a.hash === '#${route}').click()`);
       await waitFor(`document.querySelector('h2')?.textContent === '${heading}'`);
     }
     console.log('Merchant entry, branch switch, sales drilldown, mobile menu and operator routes passed');
   } catch (error) { console.error(error); process.exitCode=1; }
   finally {
-    server.close(); win.destroy();
+    server.close(); admin.close(); win.destroy();
     await rm(profile,{recursive:true,force:true,maxRetries:3}).catch(()=>undefined);
     app.exit(process.exitCode ?? 0);
   }

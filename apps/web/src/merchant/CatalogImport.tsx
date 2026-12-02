@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { UploadCloud, SlidersHorizontal, Plus, Trash2, CheckCircle2 } from 'lucide-react';
 import { AlertBanner, Badge, Card, EmptyState, SkeletonBlock, SlideOverDrawer } from '@era/ui';
 import { units, type ItemModifier } from '@era/contracts';
-import { Action, request } from '../onboarding';
+import { Action, request } from '@era/ui';
 import { CurrencyField, minorUnits } from './CurrencyField';
 
 const BarcodeLabels = lazy(() => import('./BarcodeLabels').then((module) => ({ default: module.BarcodeLabels })));

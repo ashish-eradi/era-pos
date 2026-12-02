@@ -1,0 +1,33 @@
+@import "../../../packages/ui/theme.css";
+
+/* Platform & Support Consoles */
+.console {
+  max-width: 72rem;
+  margin: auto;
+  padding: clamp(1.2rem, 2.8vw, 2.5rem);
+  border-radius: var(--r-xl);
+  background: var(--card);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-md);
+  display: grid;
+  gap: 1.25rem;
+}
+.console > h2 {
+  padding: 1.25rem 1.5rem;
+  background: linear-gradient(135deg, var(--deep) 0%, var(--deep-2) 100%);
+  color: #ffffff;
+  border-radius: var(--r-md);
+  margin: 0;
+}
+.console .tabs {
+  margin: 0;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 0.75rem;
+}
+.console details {
+  margin: 0.5rem 0;
+  padding: 0.65rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--elevated);
+}

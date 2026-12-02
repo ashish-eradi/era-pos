@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { ReceiptText, MonitorOff, ChevronDown, ChevronUp } from 'lucide-react';
 import { AlertBanner, Badge, Card } from '@era/ui';
-import { Action, Field, request, values } from '../onboarding';
-import { invoiceMoney } from '../merchant/Subscription';
-import type { BillingAccount, SubscriptionDetail } from '../merchant/Subscription';
+import { Action, Field, request, values } from '@era/ui';
+import { invoiceMoney } from '@era/ui';
+import type { BillingAccount, SubscriptionDetail } from '@era/ui';
 
 export type BillingAccess = { role: 'admin' | 'finance'; accounts: BillingAccount[] };
 

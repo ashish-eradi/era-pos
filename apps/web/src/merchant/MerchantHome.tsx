@@ -4,7 +4,7 @@ import {
   Settings, Wallet, Calendar, Plug, LifeBuoy, Menu, LogOut, MapPin, Clock,
 } from 'lucide-react';
 import { AlertBanner, Badge } from '@era/ui';
-import { Action, ApiError, Field, request, values } from '../onboarding';
+import { Action, ApiError, Field, request, values } from '@era/ui';
 import { useMerchantData } from './useMerchantData';
 import type { StockAlert } from './Overview';
 import { CatalogImport } from './CatalogImport';
@@ -122,8 +122,6 @@ export function MerchantHome() {
   // Sync URL hash parameters on navigation/reload
   useEffect(() => {
     if (!session) return;
-    const base = location.hash.split('?')[0];
-    if (base === '#platform' || base === '#support') return;
     const params = new URLSearchParams();
     if (section) params.set('section', section);
     if (branch?.id) params.set('branch', branch.id);
@@ -137,8 +135,6 @@ export function MerchantHome() {
   useEffect(() => {
     const onHash = () => {
       if (!session) return;
-      const base = location.hash.split('?')[0];
-      if (base === '#platform' || base === '#support') return;
       const next = readHashParams();
       const allowed = allowedSections(session.role);
       if (next.section && allowed.includes(next.section)) setSection(next.section);

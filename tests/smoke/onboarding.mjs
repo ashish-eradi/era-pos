@@ -393,6 +393,26 @@ export async function checkOnboarding(port, connectionString) {
     await call('devices/heartbeat', freshProof, 201, heartbeat);
     assert.equal((await call(queuePath, support, 200)).stale.some((item) => item.registerId === register.id), false);
     console.log('Stale queue, support assignment, scoped diagnostic access, expiry, revocation and audit passed');
+    const itemPath = branchPath + '/catalog/items/create';
+    const newItem = { sku: 'LOOSE-TEA', product: 'Loose tea', barcode: '000019', unit: 'kg', allowDecimal: true,
+      priceMinor: 10950, hsn: '0902', category: 'Tea', openingStock: 2.5 };
+    await call(itemPath, owner.token, 400, { ...newItem, allowDecimal: false });
+    await call(itemPath, owner.token, 201, newItem);
+    await call(itemPath, owner.token, 409, newItem);
+    await call(itemPath, owner.token, 409, { ...newItem, sku: 'OTHER-TEA' });
+    const deliveryPath = branchPath + '/inventory/delivery';
+    const teaDelivery = { reference: 'TEA-DELIVERY', lines: [{ sku: newItem.sku, quantity: 1.125 }] };
+    await call(deliveryPath, owner.token, 201, teaDelivery);
+    assert.equal((await call(deliveryPath, owner.token, 201, teaDelivery)).duplicate, true);
+    const movementPath = branchPath + '/inventory/LOOSE-TEA/movements';
+    const movements = await call(movementPath, owner.token, 200);
+    assert.deepEqual(movements.movements.map(m => [m.kind, m.quantity]), [['delivery', 1.125], ['opening', 2.5]]);
+    const previous = await call(movementPath + '?before=' + movements.movements[0].id, owner.token, 200);
+    assert.deepEqual(previous.movements, movements.movements.slice(1));
+    const synced = (await call('devices/catalog', freshProof, 201, { deviceId })).items.find(row => row.sku === newItem.sku);
+    assert.equal(synced.hsn, '0902');
+    assert.equal(synced.onHand, 3.625);
+
     const directory = await call('platform/trials', admin, 200);
     const entry = directory.find((item) => item.merchantId === merchantId);
     assert.equal(entry.country, 'IN');
@@ -415,7 +435,7 @@ export async function checkOnboarding(port, connectionString) {
       for (const table of ['customer_ledger','discount_policies',
         'support_events', 'support_grants', 'support_tickets', 'register_health',
         'sale_returns', 'shift_closes', 'cash_sales', 'cash_discount_approvals',
-        'stock_movements', 'catalog_imports', 'branch_catalog', 'customers',
+        'inventory_documents', 'stock_movements', 'catalog_imports', 'branch_catalog', 'customers',
         'onboarding_audit', 'activation_codes', 'invitations', 'merchant_audit', 'registers',
         'membership_sessions', 'branch_assignments', 'memberships', 'catalog_barcodes', 'branches', 'entitlements', 'trials',
       ]) await db.query(`DELETE FROM ${table} WHERE merchant_id = ANY($1)`, [merchants]);

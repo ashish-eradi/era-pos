@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Percent, Plus, Trash2 } from 'lucide-react';
 import type { DiscountPolicy, Offer } from '@era/contracts';
 import { AlertBanner, Card } from '@era/ui';
-import { Action, request } from '../onboarding';
+import { Action, request } from '@era/ui';
 import { useMerchantData } from './useMerchantData';
 
 export function DiscountSettings({ path, token }: { path: string; token: string }) {

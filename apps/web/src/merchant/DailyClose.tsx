@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Download, FileSpreadsheet, FileCode2, ChevronDown, ChevronUp } from 'lucide-react';
 import { AlertBanner, Badge, Card, EmptyState, KpiCard, SkeletonBlock } from '@era/ui';
-import { Action, Field, request, values } from '../onboarding';
+import { Action, Field, request, values } from '@era/ui';
 import { useMerchantData } from './useMerchantData';
 import { tallyExport, type TallyReport } from './tally';
 import { gstr1Export, type GstPeriod } from './gstr1';

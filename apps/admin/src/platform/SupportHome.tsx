@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Lock, Activity, AlertCircle, ChevronDown, ChevronUp } from 'lucide-react';
 import { AlertBanner, Badge, Card, EmptyState, KpiCard } from '@era/ui';
-import { Action, Field, request, values } from '../onboarding';
-import { localTime, Timeline } from '../support';
-import type { History, Ticket } from '../support';
+import { Action, Field, request, values } from '@era/ui';
+import { localTime, Timeline } from '@era/ui';
+import type { History, Ticket } from '@era/ui';
 
 type Queue = {
   operatorId: string;

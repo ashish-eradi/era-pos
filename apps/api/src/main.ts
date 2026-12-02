@@ -82,6 +82,20 @@ async function main(): Promise<void> {
     res.setHeader('x-request-id', typeof id === 'string' && /^[a-zA-Z0-9._-]{1,80}$/.test(id) ? id : randomUUID());
     next();
   });
+  const origins = [process.env.ERA_MERCHANT_ORIGIN, process.env.ERA_ADMIN_ORIGIN]
+    .filter((value): value is string => Boolean(value))
+    .map(value => {
+      const url = new URL(value);
+      if (!['http:', 'https:'].includes(url.protocol) || value !== url.origin)
+        throw new Error('Configure ERA browser origins as exact HTTP(S) origins without a trailing slash');
+      return value;
+    });
+  app.enableCors({
+    origin: origins,
+    methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Authorization', 'Content-Type', 'X-Request-Id'],
+    exposedHeaders: ['X-Request-Id'],
+  });
   app.useGlobalFilters(new ApiErrorFilter(app.get(HttpAdapterHost).httpAdapter));
   app.useBodyParser('json', { limit: '256kb' });
   app.enableShutdownHooks();

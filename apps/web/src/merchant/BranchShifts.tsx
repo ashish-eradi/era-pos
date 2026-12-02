@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { MonitorCheck } from 'lucide-react';
 import { Badge, Card } from '@era/ui';
-import { Action, request } from '../onboarding';
+import { Action, request } from '@era/ui';
 
 type Register = { id: string; name: string; action: 'open' | 'close' | null; applied_at: string | null };
 

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Truck, AlertCircle, ChevronDown, ChevronUp } from 'lucide-react';
 import { AlertBanner, Badge, Card, EmptyState } from '@era/ui';
-import { Action, Field, request } from '../onboarding';
+import { Action, Field, request } from '@era/ui';
 
 type Quantity = { sku: string; quantity: number };
 export type Transfer = {

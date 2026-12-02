@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { UserPlus, Edit3, Wallet, ReceiptText, ChevronRight } from 'lucide-react';
 import { AlertBanner, Badge, Card, EmptyState } from '@era/ui';
-import { Action, request } from '../onboarding';
+import { Action, request } from '@era/ui';
 import { useMerchantData } from './useMerchantData';
 
 type Customer = { code: string; name: string; email: string | null; phone?: string | null };

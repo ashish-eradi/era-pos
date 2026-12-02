@@ -4,3 +4,7 @@ export type { BadgeState } from './components/Badge';
 export { Card, KpiCard } from './components/Card';
 export { SlideOverDrawer } from './components/SlideOverDrawer';
 export { EmptyState, SkeletonBlock, AlertBanner, SegmentedTabs } from './components/Feedback';
+export * from './onboarding';
+export * from './support';
+export * from './billing';
+export { ThemeToggle } from './ThemeToggle';
