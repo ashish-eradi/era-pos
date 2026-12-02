@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Lock, Activity, AlertCircle, ChevronDown, ChevronUp } from 'lucide-react';
+import { Activity, AlertCircle, ChevronDown, ChevronUp } from 'lucide-react';
 import { AlertBanner, Badge, Card, EmptyState, KpiCard } from '@era/ui';
 import { Action, Field, request, values } from '@era/ui';
 import { localTime, Timeline } from '@era/ui';
@@ -126,8 +126,11 @@ function Incident({
   );
 }
 
-export function SupportHome() {
-  const [token, setToken] = useState('');
+export function SupportHome({ token }: { token: string }) {
+  const [error, setError] = useState('');
+  useEffect(() => {
+    void request<Queue>('platform/support/queue', token).then(setQueue).catch(e => setError(e.message));
+  }, [token]);
   const [queue, setQueue] = useState<Queue>();
   const [offline, setOffline] = useState<Queue['stale']>();
   const [heartbeatError, setHeartbeatError] = useState(false);
@@ -163,34 +166,12 @@ export function SupportHome() {
     <section className="console" aria-labelledby="support-title">
       <h2 id="support-title">ERA support</h2>
 
-      {!queue ? (
-        <Action
-          title="Open support console"
-          description="Paste a short-lived support operator token created via create-operator."
-          run={async (form) => {
-            const access = values(form).token.trim();
-            setQueue(await request<Queue>('platform/support/queue', access));
-            setToken(access);
-            return '';
-          }}
-        >
-          <Field name="token" label="Support access token" type="password" />
-        </Action>
-      ) : (
+      {error && <p role="alert">{error}</p>}
+      {queue && (
         <div className="era-stack">
           <div className="era-between">
             <Badge state="info">Live monitoring (60s poll)</Badge>
-            <button
-              type="button"
-              className="btn-secondary btn-sm"
-              onClick={() => {
-                setToken('');
-                setQueue(undefined);
-                setOffline(undefined);
-              }}
-            >
-              <Lock size={14} aria-hidden="true" />Lock console
-            </button>
+
           </div>
 
           <div className="metric-grid">

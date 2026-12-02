@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
-import { Lock, ChevronDown, ChevronUp, Search, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ChevronDown, ChevronUp, Search, X } from 'lucide-react';
 import { Badge, Card, EmptyState, KpiCard } from '@era/ui';
 import { Action, Field, request, values } from '@era/ui';
 import { BillingConsole } from './BillingConsole';
@@ -33,10 +33,10 @@ function StoreType({ initial = 'mixed' }: { initial?: string }) {
   );
 }
 
-export function PlatformHome() {
+export function PlatformHome({ token }: { token: string }) {
   const [page, setPage] = useState('Merchant directory');
   const [search, setSearch] = useState('');
-  const [token, setToken] = useState('');
+  const [error, setError] = useState('');
   const [billing, setBilling] = useState<BillingAccess>();
   const [trials, setTrials] = useState<Trial[]>([]);
   const [expanded, setExpanded] = useState('');
@@ -46,6 +46,14 @@ export function PlatformHome() {
     setTrials(await request<Trial[]>('platform/trials', access));
   }
 
+  useEffect(() => {
+    void request<BillingAccess>('platform/billing', token).then(async access => {
+      if (access.role === 'admin') await refresh(token);
+      setPage(access.role === 'admin' ? 'Merchant directory' : 'Billing');
+      setBilling(access);
+    }).catch(e => setError(e.message));
+  }, [token]);
+
   const term = search.trim().toLowerCase();
   const matching = trials.filter((t) => [t.name, t.merchantId, t.ownerEmail].some((v) => v.toLowerCase().includes(term)));
 
@@ -53,23 +61,8 @@ export function PlatformHome() {
     <section className="console" aria-labelledby="platform-title">
       <h2 id="platform-title">ERA operations</h2>
 
-      {!token ? (
-        <Action
-          title="Open operations console"
-          description="Paste a short-lived admin or finance operator token created via create-operator."
-          run={async (form) => {
-            const access = values(form).token.trim();
-            const permissions = await request<BillingAccess>('platform/billing', access);
-            if (permissions.role === 'admin') await refresh(access);
-            setPage(permissions.role === 'finance' ? 'Billing' : 'Merchant directory');
-            setBilling(permissions);
-            setToken(access);
-            return '';
-          }}
-        >
-          <Field name="token" label="Operator access token" type="password" />
-        </Action>
-      ) : (
+      {error && <p role="alert">{error}</p>}
+      {billing && (
         <div className="era-stack">
           <div className="era-between">
             <nav className="tabs" aria-label="Operations sections" style={{ border: 0, padding: 0 }}>
@@ -81,17 +74,7 @@ export function PlatformHome() {
             </nav>
             <div className="era-row">
               <Badge state="info">{billing?.role}</Badge>
-              <button
-                type="button"
-                className="btn-secondary btn-sm"
-                onClick={() => {
-                  setToken('');
-                  setTrials([]);
-                  setBilling(undefined);
-                }}
-              >
-                <Lock size={14} aria-hidden="true" />Lock console
-              </button>
+
             </div>
           </div>
 

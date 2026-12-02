@@ -5,7 +5,7 @@ import { Action, Field, request, values } from '@era/ui';
 import { invoiceMoney } from '@era/ui';
 import type { BillingAccount, SubscriptionDetail } from '@era/ui';
 
-export type BillingAccess = { role: 'admin' | 'finance'; accounts: BillingAccount[] };
+export type BillingAccess = { roles: string[]; role: 'admin' | 'finance'; accounts: BillingAccount[] };
 
 type Detail = SubscriptionDetail & {
   registers: {
@@ -69,7 +69,7 @@ export function BillingConsole({
               </Badge>
             </div>
 
-            {access.role === 'finance' && (
+            {access.roles.includes('finance') && (
               <Action
                 title="Issue subscription invoice"
                 run={async (form) => {
@@ -118,7 +118,7 @@ export function BillingConsole({
                             )}
                             {invoice.renewalPaidThrough && <AlertBanner tone="ok">Renewed through {invoice.renewalPaidThrough}</AlertBanner>}
                             <div className="report-grid">
-                              {access.role === 'finance' && invoice.balanceMinor !== '0' && (
+                              {access.roles.includes('finance') && invoice.balanceMinor !== '0' && (
                                 <Action
                                   title="Record subscription payment"
                                   run={async (form) => {
@@ -132,7 +132,7 @@ export function BillingConsole({
                                   <Field name="amount" label="Amount (minor units)" type="number" />
                                 </Action>
                               )}
-                              {access.role === 'finance' &&
+                              {access.roles.includes('finance') &&
                                 invoice.balanceMinor === '0' &&
                                 !invoice.renewalPaidThrough &&
                                 !['closing', 'closed'].includes(detail.status) && (

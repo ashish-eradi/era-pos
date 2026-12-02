@@ -70,7 +70,7 @@ Money uses safe integer minor units. INR and USD use two decimal places. Apply r
 
 ## Run assisted onboarding
 
-Apply migrations and start the API, then run `npm.cmd run create-operator -w @era/api -- "Pilot operator"` from a trusted terminal. The command creates an admin session valid for eight hours and prints its token once. Open ERA operations in the web app and paste the token to create a trial, set allowances, add a branch and issue the owner invitation. Share the code privately. Invitations are single-use and expire after 24 hours.
+Apply migrations. Configure an invitation-only Amazon Cognito user pool with required authenticator-app MFA and verified email recovery. Create a public managed-login client with authorization code grant, openid scope and the exact ERA Admin callback URL. Set ERA_STAFF_COGNITO_DOMAIN to its HTTPS origin, ERA_STAFF_CLIENT_ID to its client ID and ERA_STAFF_REDIRECT_URI to the registered callback. Invite the employee through Cognito. Obtain their immutable sub from the pool, then run `npm.cmd run create-operator -w @era/api -- <operator-uuid> <cognito-sub> "Staff name" admin,support`. Use the existing operator UUID for rollout or recovery. For a new employee generate a fresh UUID. Explicitly grant finance for payment actions. The employee signs in through ERA Admin and enrolls their authenticator at managed login. Share merchant owner invitation codes privately. Invitations are single-use and expire after 24 hours.
 
 Open the merchant workspace in a separate tab. Accept the invitation, invite staff to a specific branch or reserve a register and generate an activation code. Enter that code in the Windows counter within 10 minutes. Restart the counter to verify pairing persists. If the activation response is interrupted, retry on the same counter to recover the completed pairing. Refresh the operations console to see owner acceptance and paired register counts.
 
@@ -108,7 +108,7 @@ For settlement import, normalize the provider statement into `payment_id,gross,r
 
 ## Diagnose a stale register
 
-Run `npm.cmd run create-operator -w @era/api -- "Pilot support" support` in a trusted terminal after applying migrations. Paste the short-lived token into **ERA support**. Paired counters report app version and queue counts about once a minute. A register appears stale after three minutes without a heartbeat. The queue shows the last observation and last acknowledged sale. Counts from an offline register describe the last report received.
+Sign in with a support duty in ERA Admin. For staff recovery verify identity through the staff administrator and restore the Cognito account's MFA or bind a replacement subject to the same operator UUID. For offboarding run `npm.cmd run create-operator -w @era/api -- <operator-uuid> --disable` and disable the Cognito user. Updating or disabling the binding clears all issued staff sessions. Paired counters report app version and queue counts about once a minute. A register appears stale after three minutes without a heartbeat. The queue shows the last observation and last acknowledged sale. Counts from an offline register describe the last report received.
 
 Open an incident for a stale register and assign it to yourself. In the merchant workspace, the owner can load the incident under **Support incidents and access** and grant up to 60 minutes of diagnostics for that register. The operator can then load the reported queue, app version and sync timestamps. Each read is audited. Revoking a grant or resolving the incident disables further diagnostic requests. Record a reason, updates as needed, and the outcome when resolving. Keep incident messages focused on device symptoms and recovery steps.
 
@@ -150,3 +150,10 @@ A closed shift syncs after its sales. The server uses synced cash receipts and c
 Create an operator with the `finance` role to issue ERA invoices, record manual payments by bank reference and renew a fully paid invoice. The subscription dates are UTC calendar dates. Billing status appears in the merchant workspace and the operations console. Renewal and grace keep existing register credentials and offline queues intact.
 
 An `admin` operator starts closure from the billing console. Stop checkout, close and sync all shifts, and check pending and rejected records before revoking each device. For an unreachable device, record the reason and unsynced data risk. Resolve pending returns before revocation. After all devices are revoked, finalize closure and give the merchant owner time to download the generated archive. Merchant sessions remain available for history and export.
+
+
+### Web sign-out and counter lock
+
+ERA Admin and Store Admin keep their bearer sessions in tab session storage. A reload restores the session. Sign out while connected to revoke the current credential on the server. Closing a tab clears its local copy under normal browser settings. Existing merchant browser sessions move from local storage on first use. API expiry or disablement returns the affected workspace to sign-in on its next authenticated request. Submit interrupted work manually after signing back in.
+
+Lock on a paired till ends the local cashier unlock and keeps the device paired. Five minutes of inactivity also locks it. Offline unlock uses the last encrypted roster for that register. A changed PIN or disabled cashier takes effect when the till successfully refreshes its roster. Refresh also ends an active unlock whose PIN changed or whose entry was removed. A device authorization refusal clears the cached roster.
