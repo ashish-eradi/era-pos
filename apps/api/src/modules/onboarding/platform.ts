@@ -1,12 +1,13 @@
+import { platformActor } from '../onboarding/operator-access';
 import { randomUUID } from 'node:crypto';
 import {
-  BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Headers, Inject,
-  NotFoundException, Param, Patch, Post, UnauthorizedException,
+  BadRequestException, Body, ConflictException, Controller, Get, Headers, Inject,
+  NotFoundException, Param, Patch, Post,
 } from '@nestjs/common';
 import type { Pool, PoolClient } from 'pg';
 import { allowProvisioning } from '../merchant/subscription-access';
 import { MERCHANT_DATABASE } from '../merchant/merchant.controller';
-import { bearer, defaults, digest, email, record, secret, text, transaction, uuid } from './shared';
+import { defaults, digest, email, record, secret, text, transaction, uuid } from './shared';
 
 function allowance(value: unknown, field: string): number {
   if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > 1000) {
@@ -21,18 +22,17 @@ function storeType(value: unknown): keyof typeof defaults {
 }
 
 async function admin(database: Pool | PoolClient, authorization?: string): Promise<string> {
-  const { rows } = await database.query<{ id: string; role: string }>(`
-    SELECT o.id, o.role FROM platform_sessions s JOIN platform_operators o ON o.id = s.operator_id
-    WHERE s.digest = $1 AND s.expires_at > now()
-  `, [bearer(authorization)]);
-  if (!rows[0]) throw new UnauthorizedException();
-  if (rows[0].role !== 'admin') throw new ForbiddenException();
-  return rows[0].id;
+  return (await platformActor(database, ['admin'], authorization)).id;
 }
 
 @Controller('v1/platform')
 export class PlatformController {
   constructor(@Inject(MERCHANT_DATABASE) private readonly database: Pool) {}
+
+  @Get('identity')
+  identity(@Headers('authorization') auth?: string) {
+    return platformActor(this.database,['admin','finance','support'],auth);
+  }
 
   @Get('trials')
   async trials(@Headers('authorization') authorization?: string) {

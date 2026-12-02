@@ -1,29 +1,29 @@
-import { randomUUID } from 'node:crypto';
 import { openDatabase } from './database';
-import { digest, secret, text, transaction } from './modules/onboarding/shared';
+import { transaction, uuid, text } from './modules/onboarding/shared';
 
-async function createOperator(): Promise<void> {
-  const name = text(process.argv[2], 'operator name');
-  const role = process.argv[3] ?? 'admin';
-  if (role !== 'admin' && role !== 'support' && role !== 'finance') throw new Error('Select admin, support or finance');
-  const database = openDatabase();
+async function manageOperator() {
+  const [idArg, subject, name, duties] = process.argv.slice(2);
+  const id = uuid(idArg, 'operator ID');
+  const db = openDatabase();
   try {
-    const token = secret();
-    const expiresAt = await transaction(database, async (client) => {
-      const id = randomUUID();
-      await client.query('INSERT INTO platform_operators VALUES ($1, $2, $3)', [id, name, role]);
-      const { rows } = await client.query<{ expires_at: Date }>(`
-        INSERT INTO platform_sessions VALUES ($1, $2, now() + interval '8 hours') RETURNING expires_at
-      `, [digest(token), id]);
-      return rows[0].expires_at;
+    await transaction(db, async client => {
+      if (subject === '--disable') {
+        if (!(await client.query('UPDATE platform_operators SET enabled=false WHERE id=$1',[id])).rowCount)
+          throw new Error('Unknown operator ID');
+      } else {
+        const roles = duties?.split(',') ?? [];
+        const domain = process.env.ERA_STAFF_COGNITO_DOMAIN;
+        if (!domain || !roles.length || roles.some(role => !['admin','finance','support'].includes(role)))
+          throw new Error('Configure the Cognito domain and specify comma-separated duties');
+        await client.query(`INSERT INTO platform_operators(id,name,role,extra_roles,provider_domain,provider_subject)
+          VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(id) DO UPDATE SET name=excluded.name,role=excluded.role,
+          extra_roles=excluded.extra_roles,provider_domain=excluded.provider_domain,provider_subject=excluded.provider_subject,enabled=true`,
+          [id,text(name,'name'),roles[0],roles.slice(1),domain,text(subject,'Cognito subject')]);
+      }
+      await client.query('DELETE FROM platform_sessions WHERE operator_id=$1',[id]);
     });
-    console.log(`Operator token (expires ${expiresAt.toISOString()}): ${token}`);
-  } finally {
-    await database.end();
-  }
+    console.log('Updated operator ' + id);
+  } finally { await db.end(); }
 }
 
-void createOperator().catch((error: unknown) => {
-  console.error(error);
-  process.exitCode = 1;
-});
+void manageOperator().catch((error: unknown) => { console.error(error); process.exitCode = 1; });

@@ -1,3 +1,4 @@
+import { StaffLogin } from './modules/onboarding/staff-login';
 import 'reflect-metadata';
 import { ArgumentsHost, Catch, Controller, Get, HttpException, Module, ServiceUnavailableException } from '@nestjs/common';
 import { BaseExceptionFilter, HttpAdapterHost, NestFactory } from '@nestjs/core';
@@ -65,7 +66,7 @@ class HealthController {
 }
 
 @Module({
-  controllers: [HealthController, MerchantController, OnboardingController, PlatformController, CatalogController, CashController, Customers, Cashiers, DigitalReceipts, EInvoices, ReturnsController, ClosesController, RecoveryController, InventoryController, Transfers, PurchaseOrders, BillingController, SupportController, PaymentsController, MerchantWebhooks, BranchShifts, MerchantSignup],
+  controllers: [StaffLogin, HealthController, MerchantController, OnboardingController, PlatformController, CatalogController, CashController, Customers, Cashiers, DigitalReceipts, EInvoices, ReturnsController, ClosesController, RecoveryController, InventoryController, Transfers, PurchaseOrders, BillingController, SupportController, PaymentsController, MerchantWebhooks, BranchShifts, MerchantSignup],
   providers: [{ provide: MERCHANT_DATABASE, useValue: database }],
 })
 class ApiModule {

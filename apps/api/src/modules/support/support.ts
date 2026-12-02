@@ -1,3 +1,4 @@
+import { platformActor } from '../onboarding/operator-access';
 import { randomUUID } from 'node:crypto';
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header, Headers, Inject, NotFoundException,
   Param, Post, UnauthorizedException } from '@nestjs/common';
@@ -10,13 +11,7 @@ type Ticket = {
 };
 
 async function support(database: Pool | PoolClient, authorization?: string): Promise<string> {
-  const { rows } = await database.query<{ id: string; role: string }>(`
-    SELECT o.id, o.role FROM platform_sessions s JOIN platform_operators o ON o.id = s.operator_id
-    WHERE s.digest = $1 AND s.expires_at > clock_timestamp()
-  `, [bearer(authorization)]);
-  if (!rows[0]) throw new UnauthorizedException();
-  if (rows[0].role !== 'support') throw new ForbiddenException();
-  return rows[0].id;
+  return (await platformActor(database, ['support'], authorization)).id;
 }
 
 async function ticket(client: PoolClient, id: string, merchant?: string): Promise<Ticket> {

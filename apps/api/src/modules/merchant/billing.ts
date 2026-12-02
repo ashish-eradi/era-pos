@@ -87,7 +87,7 @@ export class BillingController {
       FROM merchants m JOIN trials t ON t.merchant_id = m.id LEFT JOIN subscriptions s ON s.merchant_id = m.id
       ORDER BY m.name,m.id
     `);
-    return { role: actor.role, accounts: rows };
+    return { roles: actor.roles, role: actor.roles.includes('admin') ? 'admin' : 'finance', accounts: rows };
   }
 
   @Get('platform/billing/:merchantId')

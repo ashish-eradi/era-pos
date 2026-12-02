@@ -1,27 +1,42 @@
 import { createRoot } from 'react-dom/client';
-import { ErrorBoundary, ThemeToggle } from '@era/ui';
+import { Action, ErrorBoundary, ThemeToggle, request } from '@era/ui';
 import { useEffect, useState } from 'react';
 import { PlatformHome } from './platform/PlatformHome';
 import { SupportHome } from './platform/SupportHome';
+import { restoreToken, startLogin } from './staff-login';
 import './style.css';
 
 function Admin() {
-  const [support, setSupport] = useState(location.hash === '#support');
+  const [staff,setStaff] = useState<{ token: string; roles: string[] }>();
+  const [error,setError] = useState('');
+  const [hash,setHash] = useState(location.hash);
   useEffect(() => {
-    const navigate = () => setSupport(location.hash === '#support');
-    window.addEventListener('hashchange', navigate);
-    return () => window.removeEventListener('hashchange', navigate);
-  }, []);
+    const navigate = () => setHash(location.hash);
+    window.addEventListener('hashchange',navigate);
+    void restoreToken().then(async token => {
+      navigate();
+      if (!token) return;
+      const { roles } = await request<{roles: string[]}>('platform/identity',token);
+      setStaff({token,roles});
+    }).catch(e => setError(e.message));
+    return () => window.removeEventListener('hashchange',navigate);
+  },[]);
+  const operations = staff?.roles.some(role => role === 'admin' || role === 'finance');
+  const support = staff?.roles.includes('support');
+  const showSupport = support && (!operations || hash === '#support');
   return <>
-    <header className="mast">
-      <span className="brand">ERA Admin</span>
+    <header className="mast"><span className="brand">ERA Admin</span>
       <nav aria-label="Workspace">
-        <a href="#platform" aria-current={support ? undefined : 'page'}>Operations</a>
-        <a href="#support" aria-current={support ? 'page' : undefined}>Support</a>
+        {operations && <a href="#platform" aria-current={!showSupport ? 'page' : undefined}>Operations</a>}
+        {support && <a href="#support" aria-current={showSupport ? 'page' : undefined}>Support</a>}
         <ThemeToggle />
+        {staff && <button onClick={() => { sessionStorage.removeItem('era.staff.session'); setStaff(undefined); }}>Sign out</button>}
       </nav>
     </header>
-    <main className="canvas">{support ? <SupportHome /> : <PlatformHome />}</main>
+    <main className="canvas">{!staff ? <>
+      {error && <p role="alert">{error}</p>}
+      <Action title="Staff sign in" description="Use your ERA staff account. Password recovery is available on the sign-in screen." run={async () => { await startLogin(); return ''; }} />
+    </> : showSupport ? <SupportHome token={staff.token} /> : <PlatformHome token={staff.token} />}</main>
   </>;
 }
 
