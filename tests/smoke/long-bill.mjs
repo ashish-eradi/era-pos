@@ -34,6 +34,7 @@ export async function checkLongBill(url, evaluate) {
   }
   async function verify(line, count, units) {
     await check(rows + '.length === ' + count);
+    await check("document.querySelector('.bill-breakdown dd:last-of-type')?.checkVisibility() && document.querySelector('.bill-breakdown dl > div:last-child dd').textContent === document.querySelector('.total strong').textContent");
     await check("document.querySelector('tr[data-latest=true] td:nth-child(3)')?.textContent === 'OAT-" + line + "'");
     await check("document.querySelector('.total strong').textContent === '₹" + (units * 10).toFixed(2) + "'");
   }
@@ -52,6 +53,7 @@ export async function checkLongBill(url, evaluate) {
     await run("document.querySelector('.bill-scroll').scrollTop = document.querySelector('.bill-scroll').scrollHeight");
     await check("document.querySelector('.scan-bill tbody tr:nth-child(9)').getBoundingClientRect().top >= document.querySelector('.scan-bill thead').getBoundingClientRect().bottom - 2");
     await check("document.querySelector('tr[data-latest=true]').getBoundingClientRect().bottom <= innerHeight");
+    await check("document.querySelector('.bill-breakdown').getBoundingClientRect().bottom <= innerHeight");
     mkdirSync('.npm-cache/cashier-review', {recursive: true});
     const shot = await command('Page.captureScreenshot', {format: 'png'});
     writeFileSync('.npm-cache/cashier-review/scan-checkout-20.png', Buffer.from(shot.data, 'base64'));

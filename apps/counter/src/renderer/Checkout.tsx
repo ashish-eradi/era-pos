@@ -773,23 +773,6 @@ export function Checkout({
                   </details>
                 )}
 
-                <details>
-                  <summary>Bill breakdown</summary>
-                  <dl className="totals-list">
-                    <dt>Before tax and discount</dt>
-                    <dd>{money(totals.total - totals.tax + discountMinor)}</dd>
-                    <dt>{lines.some((line) => line.gst) ? 'GST' : 'Tax'}</dt>
-                    <dd>{money(totals.tax - totals.cess)}</dd>
-                    {totals.cess > 0 && (
-                      <>
-                        <dt>Cess</dt>
-                        <dd>{money(totals.cess)}</dd>
-                      </>
-                    )}
-                    <dt>Discount</dt>
-                    <dd>{money(discountMinor)}</dd>
-                  </dl>
-                </details>
                 {totals.savings > 0 && (
                   <Badge state="synced">You saved {money(totals.savings)}</Badge>
                 )}
@@ -830,6 +813,18 @@ export function Checkout({
                 )}
 
                   </fieldset>
+                )}
+                {lines.length > 0 && (
+                  <footer className="bill-breakdown" aria-labelledby="breakdown-title">
+                    <h4 id="breakdown-title">Bill breakdown</h4>
+                    <dl>
+                      <div><dt>Before tax and discount</dt><dd>{money(totals.total - totals.tax + discountMinor)}</dd></div>
+                      <div><dt>{lines.some(line => line.gst) ? 'GST' : 'Tax'}</dt><dd>{money(totals.tax - totals.cess)}</dd></div>
+                      {totals.cess > 0 && <div><dt>Cess</dt><dd>{money(totals.cess)}</dd></div>}
+                      <div><dt>Discount</dt><dd>{money(discountMinor)}</dd></div>
+                      <div><dt>Bill total</dt><dd>{money(totals.total)}</dd></div>
+                    </dl>
+                  </footer>
                 )}
               </section>
             </div>
