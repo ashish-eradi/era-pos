@@ -96,7 +96,9 @@ export async function checkLongBill(url, evaluate) {
     await check("document.querySelector('.scan-error').textContent.includes('Multiple variants')");
     await enter('OAT-21');
     await verify(21, 21, 22);
-    await run("document.querySelector('.browse-toggle').click()");
+    await check("!!document.querySelector('.basket-head .search-bar-box') && !!document.querySelector('.counter-tabs .browse-toggle')");
+    await check("document.querySelector('.browse-toggle').getBoundingClientRect().right <= document.querySelector('.bill-paper').getBoundingClientRect().left");
+    await run("document.querySelector('.counter-tabs .browse-toggle').click()");
     await check("document.querySelectorAll('.lookup-result').length === 20");
     await run("const pack = [...document.querySelectorAll('.lookup-filters label')].find(label => label.textContent.startsWith('Pack size')).querySelector('select'); pack.value = '220 g'; pack.dispatchEvent(new Event('change', {bubbles:true}))");
     await check("document.querySelectorAll('.lookup-result').length === 1");

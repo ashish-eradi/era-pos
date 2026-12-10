@@ -27,6 +27,7 @@ function Counter() {
 
   const [access, setAccess] = useState<CashierAccess>({ staff: [] });
   const pinInput = useRef<HTMLInputElement>(null);
+  const [workspaceNav, setWorkspaceNav] = useState<HTMLElement | null>(null);
   const [started, setStarted] = useState(false);
   const [pinError, setPinError] = useState('');
 
@@ -238,7 +239,7 @@ function Counter() {
 
         {paired && access.active && (
           <div className="counter-topbar">
-            <nav className="counter-tabs" aria-label="Counter workspace">
+            <nav ref={setWorkspaceNav} className="counter-tabs" aria-label="Counter workspace">
               {['Sell', 'Receipts', 'Returns', 'Register'].map((name, index) => {
                 const Icon = [ShoppingBasket, ReceiptText, Undo2, Monitor][index];
                 return (
@@ -308,6 +309,7 @@ function Counter() {
               navigate={setPage}
               key={paired.deviceId}
               deviceId={paired.deviceId}
+              workspaceNav={workspaceNav}
               catalog={catalog}
               reloadCatalog={async () => setCatalog(await window.counter.catalog())}
             />

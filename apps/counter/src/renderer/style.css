@@ -607,7 +607,7 @@ html[data-theme="dark"] .product-tile strong { color: var(--lime); }
 .customer-screen { border-top: 6px solid var(--pine); }
 .customer-screen .total { background: var(--lime); color: #172742; padding: 1rem 1.5rem; }
 .customer-screen .total strong { font-size: clamp(2rem,5vw,4rem); }
-@media (min-width: 1120px) {
+@media (min-width: 860px) {
   .counter-mast + .register-layout {
     display: grid;
     grid-template-columns: 7rem minmax(0,1fr);
@@ -803,4 +803,17 @@ html[data-theme="dark"] .scan-bill th { background: #243248; color: #e1e9f6; }
 }
 @media (max-width: 719px) {
   .basket .upi-qr-card { max-height: none; }
+}
+
+.bill-paper .basket-head { flex-wrap: wrap; gap: .45rem .75rem; }
+.bill-scan { flex: 1 1 13rem; margin: 0; min-width: 0; }
+.bill-scan .search-bar-box { margin: 0; }
+.bill-scan input { min-height: 38px; }
+.bill-paper .scan-error { padding: .4rem .75rem; }
+.counter-tabs .browse-toggle span { grid-column: 1 / -1; }
+@media (max-width: 859px) {
+  .counter-tabs:has(.browse-toggle) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .bill-scan { order: 1; flex-basis: 100%; }
 }

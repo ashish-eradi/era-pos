@@ -12,9 +12,8 @@ Give the live bill the full width of the Sell workspace. Keep the amount due,
 line count, total quantity, tender selection and completion action in a compact
 bar below the bill. Show the customer selector beside Park sale.
 
-At the top of the bill, show a focused input labeled “Scan barcode or enter
-item code” with the existing F5 shortcut. Place a secondary “Find product”
-button beside it.
+In the bill header, show a focused input labeled “Scan barcode or enter
+item code” with the existing F5 shortcut. Place Find product in the cashier navigation rail.
 
 SUPPORT SCANNING AND MANUAL ENTRY
 
@@ -69,7 +68,9 @@ Acceptance scenario
 Scan 20 distinct variants, rescan one and verify its quantity increases,
 manually enter another item's code, then use Find product to add a specific
 pack size. Verify the totals, latest-row highlight, and keyboard focus after
-each addition. Complete a cash sale and verify the change due.
+each addition. Complete a cash sale and verify the change due. Send the saved
+receipt to the printer automatically and focus barcode entry for the next sale.
+If printing fails, show Reprint last bill on Sell and retry the saved receipt.
 ## Delivery phases
 
 1. Give the bill the full workspace width and display all seven column headers from the start of a sale.

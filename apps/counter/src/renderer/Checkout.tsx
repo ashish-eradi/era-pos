@@ -6,6 +6,7 @@ import { Returns } from './Returns';
 import { QRCodeSVG } from 'qrcode.react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Search, Tag, PauseCircle, PlayCircle, User, Copy, Printer, Store, ShoppingBasket,
   RefreshCw, CreditCard, Banknote, Smartphone, BookOpen, Split,
@@ -23,12 +24,14 @@ export function Checkout({
   catalog,
   reloadCatalog,
   deviceId,
+  workspaceNav,
 }: {
   page: string;
   navigate: (page: string) => void;
   catalog?: CatalogSnapshotV1;
   reloadCatalog: () => Promise<void>;
   deviceId: string;
+  workspaceNav: HTMLElement | null;
 }) {
   const [state, setState] = useState<CashState>();
   const clearDialog = useRef<HTMLDialogElement>(null);
@@ -578,8 +581,22 @@ export function Checkout({
         ) : (
           <div className="sell-grid">
             <div className="panel bill-workspace">
-              <div className="catalog-pane">
-                <form onSubmit={event => {
+              {workspaceNav && createPortal(
+                <button type="button" className="browse-toggle" aria-haspopup="dialog" disabled={busy || !!payment}
+                  onClick={() => { navigate('Sell'); setBrowsing(true); }}>
+                  <Search size={18} aria-hidden="true" /><span>Find product</span>
+                </button>,
+                workspaceNav,
+              )}
+                {browsing && <ProductLookup items={items} money={money} add={add} cart={cart}
+                  summary={lines.length + ' lines · ' + money(totals.total)}
+                  close={() => {setBrowsing(false); requestAnimationFrame(() => searchInput.current?.focus());}} />}
+
+
+              <section className="bill-paper" aria-label="Current bill">
+                <div className="basket-head">
+                  <h3 className="sell-section-title"><ShoppingBasket size={18} aria-hidden="true" />Current bill <small>{lines.length} {lines.length === 1 ? 'line' : 'lines'}</small></h3>
+                <form className="bill-scan" onSubmit={event => {
                   event.preventDefault();
                   if (busy || payment || !scanCode.trim()) return;
                   const code = scanCode.trim().toLowerCase();
@@ -599,17 +616,6 @@ export function Checkout({
                     <kbd>F5</kbd>
                   </label>
                 </form>
-                <button type="button" className="btn-secondary browse-toggle" aria-haspopup="dialog" disabled={busy || !!payment}
-                  onClick={() => setBrowsing(true)}>Find product</button>
-                {scanError && <p role="alert" className="scan-error">{scanError}</p>}
-                {browsing && <ProductLookup items={items} money={money} add={add} cart={cart}
-                  summary={lines.length + ' lines · ' + money(totals.total)}
-                  close={() => {setBrowsing(false); requestAnimationFrame(() => searchInput.current?.focus());}} />}
-              </div>
-
-              <section className="bill-paper" aria-label="Current bill">
-                <div className="basket-head">
-                  <h3 className="sell-section-title"><ShoppingBasket size={18} aria-hidden="true" />Current bill <small>{lines.length} {lines.length === 1 ? 'line' : 'lines'}</small></h3>
                 {lines.length > 0 && !!catalog?.customers?.length && (
                   <details className="bill-customer" key={operationId} open={method === 'credit' || undefined}>
                     <summary><User size={14} aria-hidden="true" /> {catalog.customers.find((customer) => customer.code === customerCode)?.name || 'Walk-in customer'}</summary>
@@ -670,6 +676,7 @@ export function Checkout({
                   )}
                 </div>
 
+                {scanError && <p role="alert" className="scan-error">{scanError}</p>}
                 {!lines.length &&
                   state.parked.map((draft) => (
                     <button
