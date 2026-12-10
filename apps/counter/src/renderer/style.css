@@ -686,14 +686,14 @@ html[data-theme="dark"] .product-tile strong { color: var(--lime); }
   .shift-context dl { margin-top: .75rem; }
 }
 
-@media (min-width: 960px) {
-  .sell-grid { grid-template-columns: minmax(0, 1fr) clamp(17rem, 27%, 25rem); align-items: start; }
-}
+.sell-grid { grid-template-columns: minmax(0, 1fr); }
+.sell-grid > .basket { position: static; }
+.scan-bill .bill-empty { height: 8rem; text-align: center; color: var(--muted); }
 .bill-scroll { max-height: min(54vh, 36rem); overflow: auto; scrollbar-gutter: stable; }
 .scan-bill { width: 100%; border-collapse: separate; border-spacing: 0; font-size: .85rem; }
 .scan-bill th { position: sticky; top: 0; z-index: 1; background: #edf2f8; color: #344358; }
 .scan-bill td, .scan-bill th { padding: .32rem .5rem; text-align: left; border-bottom: 1px solid var(--line); }
-.scan-bill td:nth-last-child(-n+2), .scan-bill th:nth-last-child(-n+2) { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.scan-bill td:nth-last-child(-n+3), .scan-bill th:nth-last-child(-n+3) { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .scan-bill td small { display: block; color: var(--muted); }
 .scan-bill tr[data-latest="true"] td { background: #e9f2ff; }
 .scan-bill tr[data-latest="true"] td:first-child { box-shadow: inset 3px 0 #265bd1; }
