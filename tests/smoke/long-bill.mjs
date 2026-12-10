@@ -35,7 +35,7 @@ export async function checkLongBill(url, evaluate) {
   async function verify(line, count, units) {
     await check(rows + '.length === ' + count);
     await check("document.querySelector('.bill-breakdown dd:last-of-type')?.checkVisibility() && document.querySelector('.bill-breakdown dl > div:last-child dd').textContent === document.querySelector('.total strong').textContent");
-    await check("document.querySelector('tr[data-latest=true] td:nth-child(3)')?.textContent === 'OAT-" + line + "'");
+    await check("document.querySelector('tr[data-latest=true] td:nth-child(2)')?.textContent === 'OAT-" + line + "'");
     await check("document.querySelector('.total strong').textContent === '₹" + (units * 10).toFixed(2) + "'");
   }
   async function barcode(index, count = index, units = index) {

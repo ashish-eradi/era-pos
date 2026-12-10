@@ -603,7 +603,6 @@ export function Checkout({
                   )}
                 </div>
 
-                {!lines.length && <p className="empty-cart">Scan a barcode or choose a product to start a sale.</p>}
                 {!lines.length &&
                   state.parked.map((draft) => (
                     <button
@@ -631,13 +630,12 @@ export function Checkout({
                   ))}
 
                 <fieldset className="bill-items" disabled={busy} aria-label="Bill items">
-                  {lines.length > 0 && <div className="bill-scroll"><table className="scan-bill">
-                    <thead><tr><th>#</th><th>Item and variant</th><th>Item code</th><th>Quantity</th><th>Unit rate</th><th>Amount</th></tr></thead>
-                    <tbody>{lines.map((line, i) => (
+                  <div className="bill-scroll"><table className="scan-bill">
+                    <thead><tr><th>Sr.</th><th>Item code</th><th>Item / variant</th><th>Qty</th><th>MRP</th><th>Rate</th><th>Amount</th></tr></thead>
+                    <tbody>{!lines.length && <tr><td colSpan={7} className="bill-empty">Scan a barcode or choose a product to start a sale.</td></tr>}{lines.map((line, i) => (
                       <tr key={line.sku} ref={latest?.sku === line.sku ? latestRow : undefined} data-latest={latest?.sku === line.sku}>
-                        <td>{i + 1}</td>
+                        <td>{i + 1}</td><td>{line.sku}</td>
                         <td><b>{[line.product, Object.values(skuIndex.get(line.sku)!.attributes).join(' / ')].filter(Boolean).join(' · ')}</b>
-                          {line.mrpMinor != null && <small>MRP {money(line.mrpMinor)}</small>}
                         {skuIndex.get(line.sku)
                           ?.modifiers?.map((option) => (
                             <label key={option.name}>
@@ -659,7 +657,7 @@ export function Checkout({
                             </label>
                           ))}
 
-                        </td><td>{line.sku}</td><td><div className="basket-qty-row">
+                        </td><td><div className="basket-qty-row">
                           <button
                             type="button"
                             className="btn-secondary"
@@ -707,9 +705,9 @@ export function Checkout({
                             +
                           </button>
                         </div>
-                        </td><td>{money(line.unitMinor)}{line.unit && line.unit !== 'pcs' && ' / ' + line.unit}</td><td><strong>{money(totals.breakdown[i].payable)}</strong></td>
+                        </td><td>{line.mrpMinor == null ? "?" : money(line.mrpMinor)}</td><td>{money(line.unitMinor)}{line.unit && line.unit !== 'pcs' && ' / ' + line.unit}</td><td><strong>{money(totals.breakdown[i].payable)}</strong></td>
                       </tr>
-                    ))}</tbody></table></div>}
+                    ))}</tbody></table></div>
                 </fieldset>
                 {lines.length > 0 && (
                   <fieldset disabled={busy} className="bill-options" aria-label="Bill options">
