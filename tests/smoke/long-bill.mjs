@@ -48,12 +48,22 @@ export async function checkLongBill(url, evaluate) {
     await viewport(1000);
     await key('F5', 116);
     for (let i = 1; i <= 20; i++) await barcode(i);
-    const height = await run("Math.ceil((document.querySelector('.scan-bill thead').offsetHeight + 12 * document.querySelector('.scan-bill tbody tr').offsetHeight + 2) / 0.54)");
-    await viewport(height);
+    await viewport(768);
+    async function method(name) {
+      await run(`[...document.querySelectorAll('.payment-methods button')].find(button => button.textContent === '${name}').click()`);
+    }
+    await method('Khata');
+    await check("document.querySelector('.bill-customer').open && [...document.querySelectorAll('#collect-bill button')].some(b => b.textContent.includes('to Khata') && b.disabled)");
+    await method('Card');
+    await check("document.querySelector('[name=cardReference]').validity.valueMissing");
+    await method('UPI');
+    await check("document.querySelector('#collect-bill').textContent.includes('Start UPI payment')");
+    await method('Cash');
+    await check("document.querySelector('[name=tendered]').validity.valueMissing");
+    await key('F5', 116);
     await run("document.querySelector('.bill-scroll').scrollTop = document.querySelector('.bill-scroll').scrollHeight");
-    await check("document.querySelector('.scan-bill tbody tr:nth-child(9)').getBoundingClientRect().top >= document.querySelector('.scan-bill thead').getBoundingClientRect().bottom - 2");
     await check("document.querySelector('tr[data-latest=true]').getBoundingClientRect().bottom <= innerHeight");
-    await check("document.querySelector('.bill-breakdown').getBoundingClientRect().bottom <= innerHeight");
+    await check("document.querySelector('.basket').getBoundingClientRect().bottom <= innerHeight");
     mkdirSync('.npm-cache/cashier-review', {recursive: true});
     const shot = await command('Page.captureScreenshot', {format: 'png'});
     writeFileSync('.npm-cache/cashier-review/scan-checkout-20.png', Buffer.from(shot.data, 'base64'));

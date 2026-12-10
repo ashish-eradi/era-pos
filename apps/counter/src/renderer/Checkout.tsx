@@ -213,7 +213,7 @@ export function Checkout({
   useEffect(() => {
     if (page === 'Sell' && state?.shift && !close && !payment && document.activeElement === document.body)
       searchInput.current?.focus();
-  }, [page, state?.shift?.id, close, payment]);
+  }, [page, state?.shift?.id, close, payment, busy, latest]);
   useEffect(() => { latestRow.current?.scrollIntoView({ block: 'nearest' }); }, [latest]);
 
   useEffect(() => {
@@ -492,7 +492,7 @@ export function Checkout({
         </p>
       )}
 
-      <div hidden={page !== 'Sell'}>
+      <div className="sell-view" hidden={page !== 'Sell'}>
         {!state ? (
           <div className="skeleton" role="status" aria-label="Loading checkout" />
         ) : state.pendingCredit ? (
@@ -574,6 +574,37 @@ export function Checkout({
               <section className="bill-paper" aria-label="Current bill">
                 <div className="basket-head">
                   <h3 className="sell-section-title"><ShoppingBasket size={18} aria-hidden="true" />Current bill <small>{lines.length} {lines.length === 1 ? 'line' : 'lines'}</small></h3>
+                {lines.length > 0 && !!catalog?.customers?.length && (
+                  <details className="bill-customer" key={operationId} open={method === 'credit' || undefined}>
+                    <summary><User size={14} aria-hidden="true" /> {catalog.customers.find((customer) => customer.code === customerCode)?.name || 'Walk-in customer'}</summary>
+                    <div className="era-stack">
+                      <label>
+                        Find customer
+                        <input form="collect-bill"
+                          type="search"
+                          value={customerQuery}
+                          disabled={busy || !!payment}
+                          onChange={(e) => searchCustomer(e.target.value)}
+                          placeholder="Phone, name or code"
+                        />
+                      </label>
+                      <label>
+                        Customer
+                        <select form="collect-bill" name="customerCode" disabled={busy || !!payment} value={customerCode ?? ''} onChange={(e) => setCustomer(e.target.value)}>
+                          <option value="">Walk-in sale</option>
+                          {catalog.customers
+                            .filter((c) => c.code === customerCode || [c.name, c.code, c.phone].some((v) => v?.toLowerCase().includes(customerQuery.trim().toLowerCase())))
+                            .map((customer) => (
+                              <option key={customer.code} value={customer.code}>
+                                {customer.name} &middot; {customer.code}
+                              </option>
+                            ))}
+                        </select>
+                      </label>
+                    </div>
+                  </details>
+                )}
+
                   {lines.length > 0 && (
                     <button
                       type="button"
@@ -705,43 +736,12 @@ export function Checkout({
                             +
                           </button>
                         </div>
-                        </td><td>{line.mrpMinor == null ? "?" : money(line.mrpMinor)}</td><td>{money(line.unitMinor)}{line.unit && line.unit !== 'pcs' && ' / ' + line.unit}</td><td><strong>{money(totals.breakdown[i].payable)}</strong></td>
+                        </td><td>{line.mrpMinor == null ? '\u2014' : money(line.mrpMinor)}</td><td>{money(line.unitMinor)}{line.unit && line.unit !== 'pcs' && ' / ' + line.unit}</td><td><strong>{money(totals.breakdown[i].payable)}</strong></td>
                       </tr>
                     ))}</tbody></table></div>
                 </fieldset>
                 {lines.length > 0 && (
                   <fieldset disabled={busy} className="bill-options" aria-label="Bill options">
-                {!!catalog?.customers?.length && (
-                  <details className={method === 'credit' ? 'credit-customer' : undefined} key={operationId} open={method === 'credit' || undefined}>
-                    <summary><User size={14} aria-hidden="true" /> {catalog.customers.find((customer) => customer.code === customerCode)?.name || 'Walk-in customer'}</summary>
-                    <div className="era-stack">
-                      <label>
-                        Find customer
-                        <input form="collect-bill"
-                          type="search"
-                          value={customerQuery}
-                          disabled={!!payment}
-                          onChange={(e) => searchCustomer(e.target.value)}
-                          placeholder="Phone, name or code"
-                        />
-                      </label>
-                      <label>
-                        Customer
-                        <select form="collect-bill" name="customerCode" disabled={!!payment} value={customerCode ?? ''} onChange={(e) => setCustomer(e.target.value)}>
-                          <option value="">Walk-in sale</option>
-                          {catalog.customers
-                            .filter((c) => c.code === customerCode || [c.name, c.code, c.phone].some((v) => v?.toLowerCase().includes(customerQuery.trim().toLowerCase())))
-                            .map((customer) => (
-                              <option key={customer.code} value={customer.code}>
-                                {customer.name} &middot; {customer.code}
-                              </option>
-                            ))}
-                        </select>
-                      </label>
-                    </div>
-                  </details>
-                )}
-
                 {lines.some((line) => line.gst) && (
                   <details open={totals.total >= 5000000 || !placeOfSupply || undefined}>
                     <summary>GST invoice details{totals.total >= 5000000 ? ' (required)' : ''}</summary>
@@ -828,7 +828,10 @@ export function Checkout({
             </div>
             <aside className="basket" aria-label="Payment">
 
-              <p className="total"><span>Amount due</span><strong>{money(totals.total)}</strong></p>
+              <div className="total">
+                <span>Amount due</span><strong>{money(totals.total)}</strong>
+                <small>{lines.length} {lines.length === 1 ? 'line' : 'lines'} &middot; Qty {lines.reduce((sum, line) => sum + line.quantity, 0)}</small>
+              </div>
               {lines.length > 0 && (
                 <form id="collect-bill" ref={saleForm} onSubmit={sell}>
                   <fieldset aria-label="Collect payment" disabled={busy}>
@@ -894,7 +897,7 @@ export function Checkout({
                     )}
 
                     {payment && (
-                      <div className="upi-qr-card">
+                      <div className="upi-qr-card tender-detail">
                         <Badge state={payment.status === 'paid' ? 'synced' : 'pending'}>
                           UPI {payment.status} &middot; {money(payment.amountMinor)}
                           {payment.cashPortionMinor ? ` · Cash to collect ${money(payment.cashPortionMinor)}` : ''}
@@ -934,7 +937,7 @@ export function Checkout({
                     )}
 
                     {needsApproval && (!payment || fallback) && (
-                      <div className="era-stack" style={{ gap: '0.5rem', padding: '0.75rem', background: 'var(--warn-bg)', borderRadius: 'var(--r-sm)' }}>
+                      <div className="era-stack tender-detail" style={{ gap: '0.5rem', padding: '0.75rem', background: 'var(--warn-bg)', borderRadius: 'var(--r-sm)' }}>
                         <p style={{ margin: 0 }}>
                           Give the owner this sale ID to authorize the discount. <code>{operationId}</code>
                         </p>

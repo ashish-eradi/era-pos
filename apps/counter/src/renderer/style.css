@@ -686,7 +686,7 @@ html[data-theme="dark"] .product-tile strong { color: var(--lime); }
   .shift-context dl { margin-top: .75rem; }
 }
 
-.sell-grid { grid-template-columns: minmax(0, 1fr); }
+.sell-grid { grid-template-columns: minmax(0, 1fr); align-items: stretch; }
 .sell-grid > .basket { position: static; }
 .scan-bill .bill-empty { height: 8rem; text-align: center; color: var(--muted); }
 .bill-scroll { max-height: min(54vh, 36rem); overflow: auto; scrollbar-gutter: stable; }
@@ -727,3 +727,37 @@ html[data-theme="dark"] .lookup-dialog .lookup-result[data-selected="true"] { ba
 .bill-breakdown dt { font-size: .75rem; color: var(--muted); }
 .bill-breakdown dd { margin: .15rem 0 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 .bill-breakdown dl > div:last-child { margin-inline-start: auto; text-align: end; }
+
+/* Settlement shares the width of the current bill. */
+.sell-grid > .basket { display: flex; align-items: stretch; color: var(--ink); }
+.basket .total { margin: 0; flex: 0 0 auto; display: grid; align-content: center; justify-content: start; gap: .2rem; padding: .65rem 1rem; border-radius: .55rem 0 0 .55rem; }
+.basket .total strong { font-size: 1.85rem; font-variant-numeric: tabular-nums; }
+.basket .total small { color: #ccd8e8; }
+.basket #collect-bill { flex: 1; min-width: 0; margin: 0; }
+.basket fieldset { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem .65rem; }
+.basket .payment-methods { flex-basis: 100%; display: flex; gap: .35rem; }
+.basket .payment-methods button { width: auto; flex-direction: row; padding: .32rem .7rem; min-height: 30px; }
+.basket .quick-tender-row { display: flex; flex-wrap: wrap; }
+.basket .quick-tender-row button { width: auto; padding-inline: .55rem; }
+.basket fieldset > label { min-width: 0; }
+.basket input[name=tendered] { width: 8rem; }
+.basket fieldset > button:not(.btn-secondary) { width: auto; margin-inline-start: auto; }
+.basket .tender-detail { order: -1; width: 100%; max-height: 38vh; overflow-y: auto; }
+.bill-paper .basket-head { position: relative; }
+.bill-customer { margin-left: auto; }
+.bill-customer summary { cursor: pointer; }
+.bill-customer[open] .era-stack { position: absolute; z-index: 4; right: .75rem; top: 100%; width: min(22rem, 94%); padding: .8rem; background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow-md); }
+.bill-options { display: flex; flex-wrap: wrap; align-items: center; padding: .35rem .75rem; max-height: 19vh; overflow-y: auto; }
+.bill-options > details[open], .bill-options > .era-stack { flex-basis: 100%; }
+@media (min-width: 960px) and (min-height: 640px) {
+  section:has(> .sell-view:not([hidden]) .sell-grid) { height: calc(100dvh - 5.4rem); display: flex; flex-direction: column; }
+  .sell-view:has(.sell-grid), .sell-grid, .sell-grid .bill-workspace, .bill-workspace .bill-paper { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+  .sell-view[hidden] { display: none; }
+  .bill-paper .bill-items { flex: 1; min-height: 4rem; }
+  .bill-scroll { height: 100%; max-height: none; }
+  .bill-paper > :not(.bill-items), .bill-workspace .catalog-pane, .sell-grid > .basket { flex-shrink: 0; }
+}
+@media (max-width: 719px) {
+  .sell-grid > .basket { flex-direction: column; }
+  .basket .total { border-radius: .55rem .55rem 0 0; }
+}
