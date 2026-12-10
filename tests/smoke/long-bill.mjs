@@ -44,11 +44,22 @@ export async function checkLongBill(url, evaluate) {
     await check('document.activeElement === ' + scan);
   }
   try {
-    const viewport = height => command('Emulation.setDeviceMetricsOverride', {width: 1440, height, deviceScaleFactor: 1, mobile: false});
-    await viewport(1000);
+    const viewport = height => command('Emulation.setDeviceMetricsOverride', {width: 1366, height, deviceScaleFactor: 1, mobile: false});
+    await viewport(768);
+    async function checkLayout() {
+      await check(`(() => {
+        const rect = selector => document.querySelector(selector).getBoundingClientRect();
+        const bill = rect('.bill-paper'), header = rect('.scan-bill th'), pane = rect('.bill-scroll');
+        const action = document.querySelector('#collect-bill fieldset > button:last-child');
+        return document.documentElement.scrollWidth <= innerWidth && rect('.search-bar-box input').top >= 0
+          && Math.abs(header.top - pane.top) <= 2 && bill.width >= rect('.sell-grid').width - 2
+          && rect('.basket').bottom <= innerHeight && (!action || action.getBoundingClientRect().bottom <= innerHeight);
+      })()`);
+    }
+    await check("document.querySelectorAll('.scan-bill th').length === 7 && !!document.querySelector('.bill-empty')");
+    await checkLayout();
     await key('F5', 116);
     for (let i = 1; i <= 20; i++) await barcode(i);
-    await viewport(768);
     async function method(name) {
       await run(`[...document.querySelectorAll('.payment-methods button')].find(button => button.textContent === '${name}').click()`);
     }
@@ -67,17 +78,27 @@ export async function checkLongBill(url, evaluate) {
     mkdirSync('.npm-cache/cashier-review', {recursive: true});
     const shot = await command('Page.captureScreenshot', {format: 'png'});
     writeFileSync('.npm-cache/cashier-review/scan-checkout-20.png', Buffer.from(shot.data, 'base64'));
-    await barcode(2, 20, 21);
-    await check(rows + "[1].querySelector('input[type=number]').value === '2'");
+    await checkLayout();
+    await run("[...document.querySelectorAll('button')].find(b => b.textContent.includes('Dark mode')).click()");
+    await check("document.documentElement.dataset.theme === 'dark'");
+    await checkLayout();
+    const darkShot = await command('Page.captureScreenshot', {format: 'png'});
+    writeFileSync('.npm-cache/cashier-review/scan-checkout-dark.png', Buffer.from(darkShot.data, 'base64'));
+    await run("[...document.querySelectorAll('button')].find(b => b.textContent.includes('Dark mode')).click()");
+    await key('F5', 116);
+    await barcode(1, 20, 21);
+    await check(rows + "[0].querySelector('input[type=number]').value === '2'");
     await enter('unknown-item');
-    await verify(2, 20, 21);
+    await verify(1, 20, 21);
     await check("document.querySelector('.scan-error').textContent.includes('Unknown')");
     await enter('8900000001023');
-    await verify(2, 20, 21);
+    await verify(1, 20, 21);
     await check("document.querySelector('.scan-error').textContent.includes('Multiple variants')");
     await enter('OAT-21');
     await verify(21, 21, 22);
-    await run("document.querySelector('.browse-toggle').click()");
+    await check("!!document.querySelector('.basket-head .search-bar-box') && !!document.querySelector('.counter-tabs .browse-toggle')");
+    await check("document.querySelector('.browse-toggle').getBoundingClientRect().right <= document.querySelector('.bill-paper').getBoundingClientRect().left");
+    await run("document.querySelector('.counter-tabs .browse-toggle').click()");
     await check("document.querySelectorAll('.lookup-result').length === 20");
     await run("const pack = [...document.querySelectorAll('.lookup-filters label')].find(label => label.textContent.startsWith('Pack size')).querySelector('select'); pack.value = '220 g'; pack.dispatchEvent(new Event('change', {bubbles:true}))");
     await check("document.querySelectorAll('.lookup-result').length === 1");
@@ -90,11 +111,14 @@ export async function checkLongBill(url, evaluate) {
     await check('document.activeElement === ' + scan);
     for (let i = 23; i <= 50; i++) await barcode(i, i, i + 1);
     await check("document.querySelector('.bill-scroll').scrollTop > 0 && document.querySelector('.total').getBoundingClientRect().top >= 0");
+    await checkLayout();
     await run("document.querySelector('input[name=tendered]').focus()");
     await command('Input.insertText', {text: '600'});
     await check("document.activeElement.name === 'tendered' && document.querySelector('.basket').textContent.includes('Change ₹90.00')");
     await key('F9', 120);
     await check("document.querySelector('.checkout-toast')?.textContent.includes('Sale saved. Change ₹90.00')");
+    await check("!!document.querySelector('.bill-empty') && document.activeElement === " + scan);
+    await check("!Object.keys(localStorage).some(key => key.startsWith('pending-receipt-print:'))");
     console.log('1,025 SKUs, 50 bill lines, ₹510 total, ₹600 received, ₹90 change; 20-line preview captured.');
   } finally { socket.close(); }
 }

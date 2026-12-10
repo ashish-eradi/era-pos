@@ -6,9 +6,10 @@ import { Returns } from './Returns';
 import { QRCodeSVG } from 'qrcode.react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Search, Tag, PauseCircle, PlayCircle, User, Copy, Printer, Store, ShoppingBasket,
-  ArrowRight, RefreshCw, CreditCard, Banknote, Smartphone, BookOpen, Split,
+  RefreshCw, CreditCard, Banknote, Smartphone, BookOpen, Split,
 } from 'lucide-react';
 import { Badge, EmptyState } from '@era/ui';
 import { discountQuote, pricedLines, catalogLine, saleTotals, gstStates } from '@era/contracts';
@@ -22,11 +23,15 @@ export function Checkout({
   navigate,
   catalog,
   reloadCatalog,
+  deviceId,
+  workspaceNav,
 }: {
   page: string;
   navigate: (page: string) => void;
   catalog?: CatalogSnapshotV1;
   reloadCatalog: () => Promise<void>;
+  deviceId: string;
+  workspaceNav: HTMLElement | null;
 }) {
   const [state, setState] = useState<CashState>();
   const clearDialog = useRef<HTMLDialogElement>(null);
@@ -57,6 +62,24 @@ export function Checkout({
   const [close, showClose] = useState(false);
   const [returnId, setReturnId] = useState('');
   const [lastReceipt, setLastReceipt] = useState('');
+  const printKey = 'pending-receipt-print:' + deviceId;
+  const [retryReceipt, setRetryReceipt] = useState(() => localStorage.getItem(printKey) ?? '');
+  const printQueue = useRef(Promise.resolve());
+  const focusNextSale = useRef(false);
+
+  function printSavedSale(id: string, automatic: boolean) {
+    localStorage.setItem(printKey, id);
+    setRetryReceipt('');
+    printQueue.current = printQueue.current.then(async () => {
+      try {
+        await window.counter.printReceipt(id, automatic);
+        if (localStorage.getItem(printKey) === id) localStorage.removeItem(printKey);
+      } catch {
+        if (localStorage.getItem(printKey) === id) setRetryReceipt(id);
+      }
+    });
+  }
+
   const [selectedReceiptId, setSelectedReceiptId] = useState('');
 
   useEffect(() => {
@@ -211,8 +234,10 @@ export function Checkout({
   const order = useRef<string[]>([]);
   const skuIndex = useMemo(() => new Map(catalog?.items.map(item => [item.sku, item])), [catalog]);
   useEffect(() => {
-    if (page === 'Sell' && state?.shift && !close && !payment && document.activeElement === document.body)
+    if (page === 'Sell' && state?.shift && !busy && !close && !payment && (focusNextSale.current || document.activeElement === document.body)) {
       searchInput.current?.focus();
+      focusNextSale.current = false;
+    }
   }, [page, state?.shift?.id, close, payment, busy, latest]);
   useEffect(() => { latestRow.current?.scrollIntoView({ block: 'nearest' }); }, [latest]);
 
@@ -353,6 +378,12 @@ export function Checkout({
     setTender('');
     setReduction('');
     setLastReceipt(id);
+    printSavedSale(id, true);
+    focusNextSale.current = true;
+    order.current = [];
+    setLatest(undefined);
+    setScanCode('');
+    setScanError('');
     setCart({});
     setOptions({});
     setCustomer('');
@@ -469,6 +500,14 @@ export function Checkout({
           )}
         </div>
         <div className="era-row">
+          {page === 'Sell' && retryReceipt && (
+            <div className="era-row" role="status">
+              <span>Last bill print unconfirmed</span>
+              <button type="button" className="btn-secondary" onClick={() => printSavedSale(retryReceipt, false)}>
+                <Printer size={15} aria-hidden="true" /> Reprint last bill
+              </button>
+            </div>
+          )}
           {page === 'Sell' && state?.shift && (
             <button type="button" className="btn-secondary" disabled={busy || !!payment} onClick={() => showClose(!close)}>
               {close ? 'Back to checkout' : 'Close shift'} {!close && <kbd>F10</kbd>}
@@ -542,8 +581,22 @@ export function Checkout({
         ) : (
           <div className="sell-grid">
             <div className="panel bill-workspace">
-              <div className="catalog-pane">
-                <form onSubmit={event => {
+              {workspaceNav && createPortal(
+                <button type="button" className="browse-toggle" aria-haspopup="dialog" disabled={busy || !!payment}
+                  onClick={() => { navigate('Sell'); setBrowsing(true); }}>
+                  <Search size={18} aria-hidden="true" /><span>Find product</span>
+                </button>,
+                workspaceNav,
+              )}
+                {browsing && <ProductLookup items={items} money={money} add={add} cart={cart}
+                  summary={lines.length + ' lines · ' + money(totals.total)}
+                  close={() => {setBrowsing(false); requestAnimationFrame(() => searchInput.current?.focus());}} />}
+
+
+              <section className="bill-paper" aria-label="Current bill">
+                <div className="basket-head">
+                  <h3 className="sell-section-title"><ShoppingBasket size={18} aria-hidden="true" />Current bill <small>{lines.length} {lines.length === 1 ? 'line' : 'lines'}</small></h3>
+                <form className="bill-scan" onSubmit={event => {
                   event.preventDefault();
                   if (busy || payment || !scanCode.trim()) return;
                   const code = scanCode.trim().toLowerCase();
@@ -563,17 +616,6 @@ export function Checkout({
                     <kbd>F5</kbd>
                   </label>
                 </form>
-                <button type="button" className="btn-secondary browse-toggle" aria-haspopup="dialog" disabled={busy || !!payment}
-                  onClick={() => setBrowsing(true)}>Find product</button>
-                {scanError && <p role="alert" className="scan-error">{scanError}</p>}
-                {browsing && <ProductLookup items={items} money={money} add={add} cart={cart}
-                  summary={lines.length + ' lines · ' + money(totals.total)}
-                  close={() => {setBrowsing(false); requestAnimationFrame(() => searchInput.current?.focus());}} />}
-              </div>
-
-              <section className="bill-paper" aria-label="Current bill">
-                <div className="basket-head">
-                  <h3 className="sell-section-title"><ShoppingBasket size={18} aria-hidden="true" />Current bill <small>{lines.length} {lines.length === 1 ? 'line' : 'lines'}</small></h3>
                 {lines.length > 0 && !!catalog?.customers?.length && (
                   <details className="bill-customer" key={operationId} open={method === 'credit' || undefined}>
                     <summary><User size={14} aria-hidden="true" /> {catalog.customers.find((customer) => customer.code === customerCode)?.name || 'Walk-in customer'}</summary>
@@ -634,6 +676,7 @@ export function Checkout({
                   )}
                 </div>
 
+                {scanError && <p role="alert" className="scan-error">{scanError}</p>}
                 {!lines.length &&
                   state.parked.map((draft) => (
                     <button
@@ -662,6 +705,10 @@ export function Checkout({
 
                 <fieldset className="bill-items" disabled={busy} aria-label="Bill items">
                   <div className="bill-scroll"><table className="scan-bill">
+                    <colgroup>
+                      <col className="serial-col" /><col className="code-col" /><col />
+                      <col className="qty-col" /><col className="price-col" /><col className="price-col" /><col className="amount-col" />
+                    </colgroup>
                     <thead><tr><th>Sr.</th><th>Item code</th><th>Item / variant</th><th>Qty</th><th>MRP</th><th>Rate</th><th>Amount</th></tr></thead>
                     <tbody>{!lines.length && <tr><td colSpan={7} className="bill-empty">Scan a barcode or choose a product to start a sale.</td></tr>}{lines.map((line, i) => (
                       <tr key={line.sku} ref={latest?.sku === line.sku ? latestRow : undefined} data-latest={latest?.sku === line.sku}>
@@ -813,8 +860,7 @@ export function Checkout({
                   </fieldset>
                 )}
                 {lines.length > 0 && (
-                  <footer className="bill-breakdown" aria-labelledby="breakdown-title">
-                    <h4 id="breakdown-title">Bill breakdown</h4>
+                  <footer className="bill-breakdown" aria-label="Bill breakdown">
                     <dl>
                       <div><dt>Before tax and discount</dt><dd>{money(totals.total - totals.tax + discountMinor)}</dd></div>
                       <div><dt>{lines.some(line => line.gst) ? 'GST' : 'Tax'}</dt><dd>{money(totals.tax - totals.cess)}</dd></div>
@@ -1102,34 +1148,6 @@ export function Checkout({
               )}
             </div>
           </div>
-
-          {page === 'Sell' && lastReceipt && (
-            <div className="panel era-stack" style={{ marginTop: '1rem' }}>
-              {latestReceipt && (
-                <>
-                  <SaleReceipt sale={latestReceipt} />
-                  {registrationForm(latestReceipt)}
-                  <SendReceipt key={lastReceipt} id={lastReceipt} />
-                </>
-              )}
-              <div className="era-row">
-                <button disabled={busy} onClick={() => void run(() => window.counter.printReceipt(lastReceipt, true))}>
-                  <Printer size={16} aria-hidden="true" /> Print receipt
-                </button>
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  onClick={() => {
-                    setLastReceipt('');
-                    setNotice('');
-                    searchInput.current?.focus();
-                  }}
-                >
-                  Next sale <ArrowRight size={16} aria-hidden="true" />
-                </button>
-              </div>
-            </div>
-          )}
 
           <div className="era-stack" hidden={page !== 'Receipts'}>
             <div className="era-card">

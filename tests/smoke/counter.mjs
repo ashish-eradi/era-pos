@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { randomBytes,scryptSync } from 'node:crypto';
 import { createServer } from 'node:http';
+import { createServer as createPrinter } from 'node:net';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -13,6 +14,13 @@ import electron from 'electron';
 const profile = mkdtempSync(join(tmpdir(), 'era-pos-counter-'));
 const longBill = process.argv.includes('--long-bill');
 const cardMode=process.argv.includes('--card');
+const printJobs = [];
+const printer = createPrinter(socket => {
+  const bytes = [];
+  socket.on('data', chunk => bytes.push(chunk));
+  socket.on('end', () => printJobs.push(Buffer.concat(bytes)));
+});
+let printerPort;
 const code = randomBytes(32).toString('base64url');
 let activationCount = 0;
 let downloadCount = 0;
@@ -168,7 +176,7 @@ async function launch(activate = false,resumePayment=false) {
   const args = [...(packaged ? [] : [resolve('apps/counter')]), '--remote-debugging-port=0', `--user-data-dir=${profile}`];
   const counter = spawn(packaged ?? electron,args, {
 
-    env: { ...process.env, ERA_API_ORIGIN: `http://127.0.0.1:${server.address().port}` },
+    env: { ...process.env, ERA_PRINTER_HOST: '127.0.0.1', ERA_PRINTER_PORT: String(printerPort), ERA_PRINTER_WIDTH: '58', ERA_PRINTER_DRAWER: '1', ERA_API_ORIGIN: `http://127.0.0.1:${server.address().port}` },
   });
   let log = '';
   counter.stderr.on('data', (chunk) => { log += chunk; });
@@ -182,6 +190,10 @@ async function launch(activate = false,resumePayment=false) {
         const display=pages.find(({type,url})=>type==='page' && url.endsWith('#customer'));
         if (display && page && await evaluate(display.webSocketDebuggerUrl,"!window.counter && document.body?.innerText.includes('A5 notebook')"))
           await evaluate(page.webSocketDebuggerUrl,'window.displayChecked=true');
+        if (!printer.listening && page && await evaluate(page.webSocketDebuggerUrl, "!![...document.querySelectorAll('button')].find(b => b.textContent.includes('Reprint last bill'))")) {
+          printer.listen(printerPort, '127.0.0.1');
+          await once(printer, 'listening');
+        }
         if (page && i === 119) log += await evaluate(page.webSocketDebuggerUrl,"JSON.stringify({step:window.checkoutStep,display:window.displayChecked,text:document.body.innerText.slice(-900)})");
         if (page && activate && await evaluate(page.webSocketDebuggerUrl, `
           (() => {
@@ -267,7 +279,7 @@ async function launch(activate = false,resumePayment=false) {
                 button('Open customer display').click();
                 window.checkoutStep = 1.85;
               }
-              if (next === 1.85 && button('Sell')) {
+              if (next === 1.85 && button('Open customer display') && button('Sell')) {
                 if (${cardMode}) button('Sell').click();
                 else document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'F1',bubbles:true}));
                 window.checkoutStep = 1.9;
@@ -294,7 +306,15 @@ async function launch(activate = false,resumePayment=false) {
                 const field=checkout.querySelector('input[name=cardReference]');
                 field.value='slip-59';window.checkoutStep=3;field.form.requestSubmit();
               }
-              return checkout.textContent.includes('1 pending') && Boolean(button('Print receipt'));
+              if (next === 3 && button('Reprint last bill') && ${printer.listening}) {
+                if (document.activeElement !== scan || !checkout.querySelector('.bill-empty')) throw new Error('New sale must be ready after print failure');
+                enterCode('NOTE-A5');
+                window.checkoutStep = 3.1;
+              } else if (next === 3.1 && complete && button('Reprint last bill')) {
+                button('Reprint last bill').click();
+                window.checkoutStep = 3.2;
+              }
+              return next === 3.2 && checkout.textContent.includes('1 pending') && ${printJobs.length} === 1 && !!complete && !button('Reprint last bill');
             }
             const sync = button('Sync sales');
             if (next === 0 && checkout.textContent.includes('1 pending') && button('Reprint receipt') && sync) {
@@ -333,6 +353,10 @@ async function launch(activate = false,resumePayment=false) {
             } else if (next===3.5 && button('Start split payment')) {
               window.checkoutStep=4;button('Start split payment').click();
             } else if (next === 4 && checkout.querySelector('svg title')?.textContent === 'Scan to pay by UPI' && checkout.querySelector('input[readonly]')?.value === 'https://rzp.io/i/counter-test') {
+              const qr = checkout.querySelector('.upi-qr-frame').getBoundingClientRect();
+              const panel = checkout.querySelector('.upi-qr-card').getBoundingClientRect();
+              if (qr.top < panel.top || qr.bottom > panel.bottom || qr.left < panel.left || qr.right > panel.right)
+                throw new Error('The pending UPI QR code must fit inside its payment panel');
               window.checkoutStep = 5;
             } else if (next === 5 && button('Confirm cash collected and record split sale') && !complete) {
               if (!${resumePayment}) return true;
@@ -384,8 +408,17 @@ async function main() {
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   try {
+    printer.listen(0, '127.0.0.1');
+    await once(printer, 'listening');
+    printerPort = printer.address().port;
+    if (!longBill) await new Promise(resolve => printer.close(resolve));
     await launch(true);
-    if (longBill) return;
+    assert.equal(printJobs.length, 1);
+    if (longBill) {
+      assert.deepEqual([...printJobs[0].subarray(-5)], [27,112,0,50,100]);
+      return;
+    }
+    assert.deepEqual([...printJobs[0].subarray(-3)], [29,86,0], 'reprint cuts paper without pulsing the drawer');
     const path = join(profile, 'counter.sqlite');
     const { maintenanceReady, backupCounter } = await import('../../apps/counter/dist/main/recovery.js');
     const db = new DatabaseSync(path, { readOnly: false });
@@ -430,6 +463,7 @@ async function main() {
     } finally { reopened.close(); }
     console.log('Offline '+(cardMode?'card':'cash')+' replay, paid UPI receipt, closed shift sync, receipt recovery and backup passed');
   } finally {
+    if (printer.listening) printer.close();
     server.close();
     rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 250 });
   }
