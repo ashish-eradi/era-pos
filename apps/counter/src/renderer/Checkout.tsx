@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import {
   Search, Tag, PauseCircle, PlayCircle, User, Copy, Printer, Store, ShoppingBasket,
-  ArrowRight, RefreshCw, CreditCard, Banknote, Smartphone, BookOpen, Split,
+  RefreshCw, CreditCard, Banknote, Smartphone, BookOpen, Split,
 } from 'lucide-react';
 import { Badge, EmptyState } from '@era/ui';
 import { discountQuote, pricedLines, catalogLine, saleTotals, gstStates } from '@era/contracts';
@@ -22,11 +22,13 @@ export function Checkout({
   navigate,
   catalog,
   reloadCatalog,
+  deviceId,
 }: {
   page: string;
   navigate: (page: string) => void;
   catalog?: CatalogSnapshotV1;
   reloadCatalog: () => Promise<void>;
+  deviceId: string;
 }) {
   const [state, setState] = useState<CashState>();
   const clearDialog = useRef<HTMLDialogElement>(null);
@@ -57,6 +59,24 @@ export function Checkout({
   const [close, showClose] = useState(false);
   const [returnId, setReturnId] = useState('');
   const [lastReceipt, setLastReceipt] = useState('');
+  const printKey = 'pending-receipt-print:' + deviceId;
+  const [retryReceipt, setRetryReceipt] = useState(() => localStorage.getItem(printKey) ?? '');
+  const printQueue = useRef(Promise.resolve());
+  const focusNextSale = useRef(false);
+
+  function printSavedSale(id: string, automatic: boolean) {
+    localStorage.setItem(printKey, id);
+    setRetryReceipt('');
+    printQueue.current = printQueue.current.then(async () => {
+      try {
+        await window.counter.printReceipt(id, automatic);
+        if (localStorage.getItem(printKey) === id) localStorage.removeItem(printKey);
+      } catch {
+        if (localStorage.getItem(printKey) === id) setRetryReceipt(id);
+      }
+    });
+  }
+
   const [selectedReceiptId, setSelectedReceiptId] = useState('');
 
   useEffect(() => {
@@ -211,8 +231,10 @@ export function Checkout({
   const order = useRef<string[]>([]);
   const skuIndex = useMemo(() => new Map(catalog?.items.map(item => [item.sku, item])), [catalog]);
   useEffect(() => {
-    if (page === 'Sell' && state?.shift && !close && !payment && document.activeElement === document.body)
+    if (page === 'Sell' && state?.shift && !busy && !close && !payment && (focusNextSale.current || document.activeElement === document.body)) {
       searchInput.current?.focus();
+      focusNextSale.current = false;
+    }
   }, [page, state?.shift?.id, close, payment, busy, latest]);
   useEffect(() => { latestRow.current?.scrollIntoView({ block: 'nearest' }); }, [latest]);
 
@@ -353,6 +375,12 @@ export function Checkout({
     setTender('');
     setReduction('');
     setLastReceipt(id);
+    printSavedSale(id, true);
+    focusNextSale.current = true;
+    order.current = [];
+    setLatest(undefined);
+    setScanCode('');
+    setScanError('');
     setCart({});
     setOptions({});
     setCustomer('');
@@ -469,6 +497,14 @@ export function Checkout({
           )}
         </div>
         <div className="era-row">
+          {page === 'Sell' && retryReceipt && (
+            <div className="era-row" role="status">
+              <span>Last bill print unconfirmed</span>
+              <button type="button" className="btn-secondary" onClick={() => printSavedSale(retryReceipt, false)}>
+                <Printer size={15} aria-hidden="true" /> Reprint last bill
+              </button>
+            </div>
+          )}
           {page === 'Sell' && state?.shift && (
             <button type="button" className="btn-secondary" disabled={busy || !!payment} onClick={() => showClose(!close)}>
               {close ? 'Back to checkout' : 'Close shift'} {!close && <kbd>F10</kbd>}
@@ -1105,34 +1141,6 @@ export function Checkout({
               )}
             </div>
           </div>
-
-          {page === 'Sell' && lastReceipt && (
-            <div className="panel era-stack" style={{ marginTop: '1rem' }}>
-              {latestReceipt && (
-                <>
-                  <SaleReceipt sale={latestReceipt} />
-                  {registrationForm(latestReceipt)}
-                  <SendReceipt key={lastReceipt} id={lastReceipt} />
-                </>
-              )}
-              <div className="era-row">
-                <button disabled={busy} onClick={() => void run(() => window.counter.printReceipt(lastReceipt, true))}>
-                  <Printer size={16} aria-hidden="true" /> Print receipt
-                </button>
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  onClick={() => {
-                    setLastReceipt('');
-                    setNotice('');
-                    searchInput.current?.focus();
-                  }}
-                >
-                  Next sale <ArrowRight size={16} aria-hidden="true" />
-                </button>
-              </div>
-            </div>
-          )}
 
           <div className="era-stack" hidden={page !== 'Receipts'}>
             <div className="era-card">

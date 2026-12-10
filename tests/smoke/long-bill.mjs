@@ -115,6 +115,8 @@ export async function checkLongBill(url, evaluate) {
     await check("document.activeElement.name === 'tendered' && document.querySelector('.basket').textContent.includes('Change ₹90.00')");
     await key('F9', 120);
     await check("document.querySelector('.checkout-toast')?.textContent.includes('Sale saved. Change ₹90.00')");
+    await check("!!document.querySelector('.bill-empty') && document.activeElement === " + scan);
+    await check("!Object.keys(localStorage).some(key => key.startsWith('pending-receipt-print:'))");
     console.log('1,025 SKUs, 50 bill lines, ₹510 total, ₹600 received, ₹90 change; 20-line preview captured.');
   } finally { socket.close(); }
 }

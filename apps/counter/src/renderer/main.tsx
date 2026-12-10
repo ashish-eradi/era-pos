@@ -306,7 +306,8 @@ function Counter() {
             <Checkout
               page={access.active ? page : 'Locked'}
               navigate={setPage}
-              key={paired.registerId}
+              key={paired.deviceId}
+              deviceId={paired.deviceId}
               catalog={catalog}
               reloadCatalog={async () => setCatalog(await window.counter.catalog())}
             />

@@ -208,7 +208,7 @@ async function start(): Promise<void> {
     const sale=receiptToPrint(storage,id);
     const drawer=firstPrint===true && (!sale.payload.tender || !!sale.payload.cashPortionMinor) && !!process.env.ERA_PRINTER_HOST &&
       process.env.ERA_PRINTER_DRAWER==='1' && !!storage.prepare("INSERT OR IGNORE INTO register_settings VALUES (?, '1')").run('drawer-'+id).changes;
-    return printReceipt(sale,drawer);
+    return printReceipt(sale,drawer,firstPrint === true);
   });
 
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
