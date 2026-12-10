@@ -662,6 +662,10 @@ export function Checkout({
 
                 <fieldset className="bill-items" disabled={busy} aria-label="Bill items">
                   <div className="bill-scroll"><table className="scan-bill">
+                    <colgroup>
+                      <col className="serial-col" /><col className="code-col" /><col />
+                      <col className="qty-col" /><col className="price-col" /><col className="price-col" /><col className="amount-col" />
+                    </colgroup>
                     <thead><tr><th>Sr.</th><th>Item code</th><th>Item / variant</th><th>Qty</th><th>MRP</th><th>Rate</th><th>Amount</th></tr></thead>
                     <tbody>{!lines.length && <tr><td colSpan={7} className="bill-empty">Scan a barcode or choose a product to start a sale.</td></tr>}{lines.map((line, i) => (
                       <tr key={line.sku} ref={latest?.sku === line.sku ? latestRow : undefined} data-latest={latest?.sku === line.sku}>
@@ -813,8 +817,7 @@ export function Checkout({
                   </fieldset>
                 )}
                 {lines.length > 0 && (
-                  <footer className="bill-breakdown" aria-labelledby="breakdown-title">
-                    <h4 id="breakdown-title">Bill breakdown</h4>
+                  <footer className="bill-breakdown" aria-label="Bill breakdown">
                     <dl>
                       <div><dt>Before tax and discount</dt><dd>{money(totals.total - totals.tax + discountMinor)}</dd></div>
                       <div><dt>{lines.some(line => line.gst) ? 'GST' : 'Tax'}</dt><dd>{money(totals.tax - totals.cess)}</dd></div>

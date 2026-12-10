@@ -267,7 +267,7 @@ async function launch(activate = false,resumePayment=false) {
                 button('Open customer display').click();
                 window.checkoutStep = 1.85;
               }
-              if (next === 1.85 && button('Sell')) {
+              if (next === 1.85 && button('Open customer display') && button('Sell')) {
                 if (${cardMode}) button('Sell').click();
                 else document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'F1',bubbles:true}));
                 window.checkoutStep = 1.9;
@@ -333,6 +333,10 @@ async function launch(activate = false,resumePayment=false) {
             } else if (next===3.5 && button('Start split payment')) {
               window.checkoutStep=4;button('Start split payment').click();
             } else if (next === 4 && checkout.querySelector('svg title')?.textContent === 'Scan to pay by UPI' && checkout.querySelector('input[readonly]')?.value === 'https://rzp.io/i/counter-test') {
+              const qr = checkout.querySelector('.upi-qr-frame').getBoundingClientRect();
+              const panel = checkout.querySelector('.upi-qr-card').getBoundingClientRect();
+              if (qr.top < panel.top || qr.bottom > panel.bottom || qr.left < panel.left || qr.right > panel.right)
+                throw new Error('The pending UPI QR code must fit inside its payment panel');
               window.checkoutStep = 5;
             } else if (next === 5 && button('Confirm cash collected and record split sale') && !complete) {
               if (!${resumePayment}) return true;

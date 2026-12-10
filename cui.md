@@ -8,9 +8,9 @@ existing checkout rather than building a separate demo app.
 
 DEFAULT SCREEN — SCAN CHECKOUT
 
-Give the live bill roughly 70–75% of the usable workspace and keep a fixed
-payment panel on the right. Keep navigation compact so it leaves room for
-products and transaction details.
+Give the live bill the full width of the Sell workspace. Keep the amount due,
+line count, total quantity, tender selection and completion action in a compact
+bar below the bill. Show the customer selector beside Park sale.
 
 At the top of the bill, show a focused input labeled “Scan barcode or enter
 item code” with the existing F5 shortcut. Place a secondary “Find product”
@@ -32,15 +32,15 @@ SUPPORT SCANNING AND MANUAL ENTRY
 
 DESIGN FOR LONG BILLS
 
-- Use a compact table with columns for line number, item and variant, item
-  code, quantity, unit rate, and line amount. Show the variant in plain text,
+- Use a compact table with columns for line number, item code, item and variant,
+  quantity, MRP, selling rate, and line amount. Show the variant in plain text,
   for example “Cotton tee · Navy / M” or “Rolled oats · 500 g”.
 - Keep the table header fixed and scroll only the bill rows. Keep the scan
   field, item count, amount due, and payment action visible while scrolling.
 - Make quantity easy to edit by mouse or keyboard. Use subtle blue to mark
   the latest updated row so the cashier can verify the scan at a glance.
-- Design the main preview with 20 distinct bill lines. Show rows 9–20 in the
-  scroll area and highlight line 20. Also check the layout with a 50-line bill.
+- Design the main preview with 20 distinct bill lines. At 1366 x 768, keep line 20
+  highlighted and the payment bar visible. Also check the layout with a 50-line bill.
 
 FIND PRODUCT — CATALOG LOOKUP
 
@@ -72,15 +72,14 @@ pack size. Verify the totals, latest-row highlight, and keyboard focus after
 each addition. Complete a cash sale and verify the change due.
 ## Delivery phases
 
-1. Establish the counter baseline. Capture the existing Sell and shift-entry revisions with this brief. Verify the counter compiles before changing checkout behavior.
-2. Build the scan-first bill. Resolve exact barcode and SKU matches through one path, preserve insertion order, reveal the updated variant, and keep tender and scan controls visible alongside a scrollable bill. Verify the counter build.
-3. Build on-demand catalog lookup. Add variant filters, exact-code ranking, keyboard selection and bounded result pages. Verify desktop build and type checks.
-4. Exercise the renderer with a large catalog. Check the 20- and 50-line layouts, quantity, manual entry, pack selection, focus, totals and cash change. Capture the populated preview and run the existing counter smoke checks.
+1. Give the bill the full workspace width and display all seven column headers from the start of a sale.
+2. Move settlement below the bill and keep customer, discount, tax and tender details accessible.
+3. Verify both themes, fixed column headers, scanner focus and footer visibility on a 1366 x 768 till. Capture the 20-line bill and complete the 50-line cash sale.
 
 Commit each verified phase on team/ed and push before continuing.
 
 ## Verified preview
 
-![Electron checkout with bill rows 9–20 visible and line 20 highlighted](docs/retail-interface/scan-checkout-20.png)
+![Electron checkout with a full-width bill and line 20 highlighted](docs/retail-interface/scan-checkout-20.png)
 
 Run `npm run build -w @era/counter` followed by `npm run smoke:counter -- --long-bill` to reproduce the populated checkout. The isolated fixture contains 1,025 SKUs. The scenario checks exact and ambiguous codes, repeat scans, pack selection, focus, and cash completion for a 50-line bill.

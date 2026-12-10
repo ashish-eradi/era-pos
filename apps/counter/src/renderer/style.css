@@ -761,3 +761,46 @@ html[data-theme="dark"] .lookup-dialog .lookup-result[data-selected="true"] { ba
   .sell-grid > .basket { flex-direction: column; }
   .basket .total { border-radius: .55rem .55rem 0 0; }
 }
+
+/* Desktop bill ledger */
+.bill-workspace .catalog-pane { padding: .45rem .6rem; }
+.bill-paper .basket-head { padding: .36rem .65rem; }
+.bill-customer { padding: 0; border: 0; }
+.bill-customer summary { padding: .35rem; font-size: .85rem; }
+.scan-bill { table-layout: fixed; min-width: 43rem; }
+.scan-bill .serial-col { width: 3.2rem; }
+.scan-bill .code-col { width: 15%; }
+.scan-bill .qty-col { width: 8.6rem; }
+.scan-bill .price-col { width: 10%; }
+.scan-bill .amount-col { width: 12%; }
+.scan-bill th, .scan-bill td { padding: .16rem .6rem; border-inline-end: 1px solid var(--line); }
+.scan-bill th { padding-block: .46rem; font-size: .72rem; letter-spacing: .045em; }
+.scan-bill td { overflow-wrap: anywhere; }
+.scan-bill td:first-child, .scan-bill td:nth-child(2) { color: var(--muted); font-variant-numeric: tabular-nums; }
+.scan-bill td:nth-child(3) b { font-weight: 600; }
+.scan-bill td:last-child { border-inline-end: 0; }
+.scan-bill .basket-qty-row { justify-content: flex-end; }
+.scan-bill th:nth-child(4) { text-align: right; }
+.scan-bill .basket-qty-row button { min-width: 1.65rem; }
+.scan-bill .basket-qty-row label { width: 2.7rem; }
+.bill-breakdown { padding: .48rem .75rem; }
+.bill-breakdown dl { gap: .4rem 1.2rem; }
+.bill-breakdown dl > div { display: flex; gap: .45rem; align-items: baseline; }
+.bill-breakdown dd { margin: 0; }
+.bill-options > button { min-height: 30px; font-size: .82rem; padding: .25rem .6rem; }
+.basket .total { min-width: 10rem; }
+.basket fieldset { padding: .55rem .75rem; }
+.basket .payment-methods button { min-height: 29px; }
+html[data-theme="dark"] .scan-bill th { background: #243248; color: #e1e9f6; }
+@media (min-width: 1120px) {
+  .basket .payment-methods { flex: 0 1 auto; }
+  .basket .payment-methods button { padding-inline: .5rem; }
+}
+@media (min-width: 720px) {
+  .basket .upi-qr-card { min-height: 15rem; grid-template-columns: auto minmax(12rem, 1fr); text-align: left; align-items: center; justify-items: start; }
+  .basket .upi-qr-frame { align-self: start; grid-column: 1; grid-row: 1 / span 6; }
+  .basket .upi-qr-card > :not(.upi-qr-frame) { grid-column: 2; }
+}
+@media (max-width: 719px) {
+  .basket .upi-qr-card { max-height: none; }
+}
